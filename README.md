@@ -10,6 +10,18 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 - **Check Gmail.** Connect your own Google email account to check the unread count or open your inbox.
 - **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can resume Spotify, play a rain video, and clear other windows and browser tabs for focus.
 
+## Screenshots
+
+![My Workspace overview with the clock, task list, college deadlines, and study progress](docs/screenshots/workspace-overview.png)
+
+| Focus timer and study progress | Tasks |
+| --- | --- |
+| ![Running focus countdown and sample study progress](docs/screenshots/focus-and-progress.png) | ![Tasks view with Open, All, and Completed filters](docs/screenshots/tasks.png) |
+
+The Overview and Focus screenshots use sample records.
+
+See the [system architecture, voice command, and focus alarm diagrams](docs/architecture.md).
+
 ## Set up on Windows
 
 Use Windows 10 or 11 (x64) with a microphone, 64-bit [Python 3.12](https://www.python.org/downloads/windows/) with Tkinter, [Git for Windows](https://git-scm.com/install/windows), and [Ollama](https://ollama.com/download/windows) for study answers and the general agent. Setup uses your internet connection to install packages and download the voice and study models. Clone the repo onto the drive where you want these files and your workspace data to live.
