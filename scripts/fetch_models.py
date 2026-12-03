@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 from urllib.request import Request, urlopen
 
-from faster_whisper.utils import download_model
+import truststore
 
 TARGET = Path(__file__).resolve().parents[1] / ".runtime" / "models" / "voice"
 WAKE = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1"
@@ -29,6 +29,10 @@ def checksum(path):
 
 
 def main():
+    # Use Windows certificate validation for both urllib and Hugging Face downloads.
+    truststore.inject_into_ssl()
+    from faster_whisper.utils import download_model
+
     TARGET.mkdir(parents=True, exist_ok=True)
     for name, (base, expected) in FILES.items():
         target = TARGET / name
