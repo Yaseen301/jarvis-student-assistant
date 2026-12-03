@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080808">
+  <meta name="description" content="A voice-first study assistant for tasks, focus, college applications, and Gmail.">
+  <title>JARVIS · My Workspace</title>
+  <link rel="stylesheet" href="/ui.css">
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="emblem" aria-hidden="true">J</span><div><strong>JARVIS</strong><small>STUDENT ASSISTANT</small></div></div>
+    <nav aria-label="My Workspace">
+      <button type="button" data-view="overview" aria-current="page"><span aria-hidden="true">▦</span> Overview</button>
+      <button type="button" data-view="tasks"><span aria-hidden="true">☷</span> Tasks</button>
+      <button type="button" data-view="colleges"><span aria-hidden="true">◇</span> Applications</button>
+      <button type="button" data-view="focus"><span aria-hidden="true">◷</span> Focus</button>
+      <button type="button" data-view="gmail" id="gmail-nav" hidden><span aria-hidden="true">@</span> Gmail</button>
+    </nav>
+    <div class="sidebar-status"><span class="dot" id="side-dot"></span><div><strong id="side-status">Connecting</strong><small>Runs on this PC</small></div></div>
+  </aside>
+  <main>
+    <header class="top">
+      <h1 class="workspace-title">My Workspace</h1>
+      <button type="button" class="button primary" data-add="task">＋ New task</button>
+    </header>
+    <section class="hero" id="hero">
+      <div class="hero-copy">
+        <section class="local-clock" aria-label="Local clock">
+          <canvas id="local-dial" width="336" height="336" aria-hidden="true"></canvas>
+          <div class="local-clock-display">
+            <span class="local-clock-label">Local time</span>
+            <time class="local-clock-time" id="local-time"><span id="local-minutes">--:--</span><span id="local-seconds">:--</span></time>
+            <span class="local-clock-date" id="today"></span>
+          </div>
+        </section>
+        <div class="next"><span>UP NEXT</span><p id="next-item">Add a task or an application deadline to get started.</p></div>
+      </div>
+      <div class="voice-panel">
+        <div class="orb" id="orb" aria-hidden="true"><div class="orbit outer"></div><div class="orbit middle"></div><div class="orbit inner"></div><div class="core"></div></div>
+        <strong id="voice-status">Connecting</strong><p id="voice-prompt">Say “Hey Jarvis”</p>
+        <button class="button subtle" id="voice-toggle" type="button">Pause microphone</button>
+      </div>
+    </section>
+    <form id="command-form" class="command">
+      <label for="command-input">⌁</label><input id="command-input" placeholder="Tell Jarvis what to do" aria-label="Tell Jarvis what to do" maxlength="300" required>
+      <kbd aria-hidden="true">/</kbd><button class="button run" type="submit">Run <span aria-hidden="true">↵</span></button>
+    </form>
+    <p id="feedback" class="feedback" aria-live="polite" hidden></p>
+    <h1 id="view-title" class="view-title" hidden></h1>
+    <div class="board" id="board">
+      <section class="card task-card" id="tasks-panel" data-panel="tasks">
+        <div class="card-head"><div><h2>Tasks</h2><p id="task-count">Your priorities</p></div><button class="button subtle" type="button" data-add="task">＋ Add task</button></div>
+        <div id="task-filters" class="filters" aria-label="Task filter" hidden>
+          <button type="button" data-filter="open" aria-pressed="true">Open</button><button type="button" data-filter="all" aria-pressed="false">All</button><button type="button" data-filter="done" aria-pressed="false">Completed</button>
+        </div>
+        <div id="task-list" class="records"></div>
+        <button class="text-button" type="button" data-view="tasks">View all tasks <span aria-hidden="true">→</span></button>
+      </section>
+      <section class="card focus-card" data-panel="focus">
+        <div class="card-head"><div><h2>Focus timer</h2><p id="focus-status">Choose a study block</p></div><span class="mini-icon" aria-hidden="true">◷</span></div>
+        <div class="clock" id="clock">25:00</div>
+        <div class="focus-actions"><div class="presets" aria-label="Focus length"><button type="button" data-minutes="25">25</button><button type="button" data-minutes="45">45</button><button type="button" data-minutes="60">60</button></div><button type="button" id="focus-start" class="button primary">Start focus</button></div>
+      </section>
+      <section class="card college-card" id="college-panel" data-panel="colleges">
+        <div class="card-head"><div><h2>College applications</h2><p id="college-count">School, deadlines, and application stages</p></div><button class="button subtle" type="button" data-add="college">＋ Add college</button></div>
+        <div id="college-list" class="records"></div>
+        <button class="text-button" type="button" data-view="colleges">View all applications <span aria-hidden="true">→</span></button>
+      </section>
+      <section class="card study-card" data-panel="progress">
+        <div class="card-head">
+          <div><h2>Study progress</h2><p id="study-week">This week</p></div>
+          <button class="button subtle" type="button" data-add="study">＋ Log study</button>
+        </div>
+        <div class="study-stats">
+          <div><strong id="study-time">0m</strong><small>Study time</small></div>
+          <div><strong id="study-sessions">0</strong><small>Sessions</small></div>
+          <div><strong id="study-tasks">0</strong><small>Study tasks done</small></div>
+        </div>
+        <div id="study-days" class="study-days" aria-label="Study time by day"></div>
+        <h3>Recent sessions</h3>
+        <div id="study-history" class="records"></div>
+      </section>
+      <section class="card gmail-card" data-panel="gmail" hidden>
+        <div class="card-head"><div><h2 id="gmail-email">Gmail account</h2><p id="gmail-status">Checking connection</p></div></div>
+        <form id="gmail-form" method="post" hidden>
+          <label class="field">Google email address
+            <input type="email" id="gmail-address" autocomplete="email" maxlength="254" required>
+          </label>
+          <label class="field">Google app password
+            <input type="password" id="gmail-password" autocomplete="off" maxlength="32" required>
+          </label>
+          <div class="gmail-actions">
+            <button class="button primary" type="submit" id="gmail-connect">Connect Gmail</button>
+            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Create a Google app password</a>
+          </div>
+        </form>
+        <div id="gmail-connected" hidden>
+          <div class="gmail-actions">
+            <button class="button primary" type="button" data-command="Check my Gmail">Check unread emails</button>
+            <button class="button subtle" type="button" id="gmail-disconnect">Disconnect</button>
+          </div>
+        </div>
+        <p id="gmail-feedback" class="feedback" aria-live="polite" hidden></p>
+      </section>
+      <section class="card shortcut-card" data-panel="shortcuts">
+        <div class="card-head"><div><h2>Quick commands</h2><p>Say them or run them here</p></div><span class="mini-icon" aria-hidden="true">⌁</span></div>
+        <div class="shortcuts">
+          <button type="button" data-command="What should I do next?">What should I do next? <span>↗</span></button>
+          <button type="button" data-command="Add a new task">Add a new task <span>↗</span></button>
+          <button type="button" data-command="How much did I study this week?">How much did I study this week? <span>↗</span></button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="editor">
+    <form id="editor-form">
+      <div class="dialog-head"><h2 id="editor-title"></h2><button type="button" data-dismiss class="button subtle icon-button" aria-label="Close">×</button></div>
+      <div class="fields" id="editor-fields"></div>
+      <p id="editor-error" class="feedback error" role="alert" hidden></p>
+      <div class="dialog-foot"><button type="button" id="delete-record" class="text-button danger" hidden>Remove</button><div><button type="button" class="button subtle" data-dismiss>Cancel</button><button type="submit" class="button primary">Save</button></div></div>
+    </form>
+  </dialog>
+</body>
+</html>

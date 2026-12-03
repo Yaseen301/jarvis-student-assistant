@@ -1,0 +1,58 @@
+# Jarvis Student Assistant
+
+Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Workspace** to capture ideas, organize tasks, track study time and college applications, and check your Gmail inbox.
+
+## What you can do
+
+- **Capture and organize work.** Add, edit, remove, and complete tasks by voice or in My Workspace. Say “Take a note” to save an idea. Jarvis asks for missing task details and listens for your reply.
+- **Stay focused.** Start or stop a focus timer, log time you studied, and see your weekly progress. When a timer reaches zero, click **Stop alarm** or say **“Stop”**. The desktop alarm works with My Workspace closed.
+- **Track college applications.** Save each school’s portal, application stage, and early and regular rounds. Ask how many days, hours, and minutes are left or tell Jarvis to open the portal.
+- **Check Gmail.** Connect your own Google email account to check the unread count or open your inbox.
+- **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can resume Spotify, play a rain video, and clear other windows and browser tabs for focus.
+
+## Set up on Windows
+
+Use Windows 10 or 11 (x64) with a microphone, 64-bit [Python 3.12](https://www.python.org/downloads/windows/) with Tkinter, [Git for Windows](https://git-scm.com/install/windows), and [Ollama](https://ollama.com/download/windows) for study answers and the general agent. Setup uses your internet connection to install packages and download the voice and study models. Clone the repo onto the drive where you want these files and your workspace data to live.
+
+```powershell
+git clone https://github.com/Yaseen301/jarvis-student-assistant.git
+cd jarvis-student-assistant
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Setup-Jarvis.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Start-Jarvis.ps1
+```
+
+Use `-OllamaPath 'X:\path\to\ollama.exe'` if Ollama is installed in a custom folder. Use `-SkipStudyModel` to set up the direct voice commands, timer, and dashboard without downloading the study model. Rerun setup without that switch to add AI study answers later.
+
+Say **“Hey Jarvis, open my workspace”** to open the dashboard in your default browser in fullscreen. Press **F11** to exit fullscreen. You can also run `Open-MyWorkspace.ps1` or open [My Workspace](http://127.0.0.1:17654/) while Jarvis is running. For background startup at Windows sign-in, pass `-StartOnSignIn` during setup or run `Set-JarvisStartup.ps1`. Pass `-Disable` to remove the startup shortcut. Quit from the Jarvis system tray menu.
+
+## Try these voice commands
+
+Say **“Hey Jarvis”** before a command. Once Jarvis asks a follow-up, say the answer directly.
+
+| Say | What Jarvis does |
+| --- | --- |
+| “Add a task” | Asks for its title and saves it in My Workspace. |
+| “Take a note: review integrals on Thursday” | Saves a note in your local workspace folder. |
+| “Rename task Review integrals to Practice integrals” | Updates the task title. |
+| “Start a focus timer” | Asks for the duration. Give minutes or hours. |
+| “Open my workspace and start a timer for 45 minutes” | Runs both commands. |
+| “Stop the focus timer” | Ends a running timer. Say just “Stop” when the alarm is ringing. |
+| “How long until the Example University deadline?” | Reads the next application deadline and time remaining. |
+| “Open the Example University portal” | Opens the saved application portal. |
+| “Check my Gmail” | Reads the number of unread inbox messages after you connect Gmail. |
+| “Explain the question on my screen” | Uses the active window to answer a study question. |
+| “Open Spotify and play a song” | Opens the Windows app and resumes its queued track. |
+| “Start rain sound” | Opens the rain video in YouTube. |
+| “Clear distractions” | Closes other windows and browser tabs and brings My Workspace forward. Save your open work before using this command. |
+
+For college voice commands, save the school’s full name, or include a short name in parentheses, such as **Example University (EU)**. Add early and regular rounds with their deadlines and time zone under **Applications**.
+
+## Gmail and local data
+
+Open **Gmail** in My Workspace, enter your Google email address and a [Google app password](https://support.google.com/accounts/answer/185833), then click **Connect Gmail**. App passwords require 2-Step Verification. Jarvis uses Gmail IMAP for the unread count and stores the connection locally with Windows DPAPI. Use **Disconnect** to remove it. Google controls app-password availability for each account.
+
+The dashboard listens on `127.0.0.1`. The microphone, speech processing, study answers, and screen reading run locally. Gmail, Spotify, YouTube, and application portals connect to their own services. Workspace records, notes, logs, credentials, package caches, and installed models live in the ignored `.runtime` directory. The repository starts with an empty workspace and no connected Gmail account.
+
+## Credits and license
+
+Jarvis Student Assistant is a Windows companion to [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The source code in this repository uses the [Apache License 2.0](LICENSE). Setup fetches models from [openWakeWord](https://github.com/dscripka/openWakeWord), [Piper Voices](https://huggingface.co/rhasspy/piper-voices), [Faster Whisper](https://huggingface.co/Systran/faster-whisper-base), and [Ollama’s Qwen 3.5 library](https://ollama.com/library/qwen3.5). Those projects and models have their own license terms.

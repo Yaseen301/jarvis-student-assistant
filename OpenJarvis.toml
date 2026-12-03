@@ -1,0 +1,25 @@
+[engine]
+default = "ollama"
+
+[intelligence]
+default_model = "qwen3.5:2b"
+
+[agent]
+default_agent = "orchestrator"
+max_turns = 3
+context_from_memory = false
+default_system_prompt = """
+You are Jarvis, a concise spoken study assistant on Windows. Help students organize their work and use the available tools when appropriate. Your default file location is the workspace directory. Report an action as completed only when a tool result confirms it. Keep spoken replies short. If the user declines a command, stop that action.
+"""
+
+[tools]
+enabled = ["file_read", "file_write", "shell_exec"]
+
+[security]
+enabled = true
+
+[analytics]
+enabled = false
+
+[telemetry]
+enabled = false

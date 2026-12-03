@@ -1,0 +1,569 @@
+'use strict';
+const $ = (id) => document.getElementById(id);
+const all = (selector) => [...document.querySelectorAll(selector)];
+const ui = {data:{tasks:[], colleges:[], focus_end:0, focus_alarm_end:0, focus_minutes:25, voice:'connecting'},
+  view:'overview', filter:'open', minutes:25, editor:null, busy:false, offline:true};
+const presence = {tab:crypto.randomUUID(), sequence:0};
+const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', gmail:'Gmail'};
+
+function element(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+function flash(message, error = false, target = $('feedback')) {
+  target.textContent = message;
+  target.hidden = !message;
+  target.classList.toggle('error', error);
+}
+function prettyDate(value) {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric',
+    ...(year === new Date().getFullYear() ? {} : {year:'numeric'})}).format(new Date(year,month-1,day));
+}
+function empty(title, detail) {
+  const box = element('div','empty');
+  box.append(element('strong','',title), element('p','',detail));
+  return box;
+}
+function record(type, data) {
+  const task = type === 'task';
+  const title = task ? data.title : data.school;
+  const label = task ? data.priority : data.stage;
+  const meta = [task ? data.category : data.program, data.due ? 'Due ' + prettyDate(data.due)
+    : task ? '' : 'No deadline set'].filter(Boolean).join(' · ');
+  const row = element('div','row' + (task ? ' task-row' : '') + (data.done ? ' done' : ''));
+  if (task) {
+    const toggle = element('button','check',data.done ? '✓' : '');
+    toggle.setAttribute('aria-label',data.done ? 'Mark task open' : 'Complete task');
+    toggle.setAttribute('aria-pressed',String(Boolean(data.done)));
+    toggle.onclick = () => perform({action:'task_toggle',id:data.id});
+    row.append(toggle);
+  }
+  const item = element('button','item');
+  item.setAttribute('aria-label','Edit ' + title);
+  item.append(element('strong','',title), element('small','',meta));
+  item.onclick = () => showEditor(type,data);
+  row.append(item,element('span','tag' + (label === 'High' ? ' urgent' : ''),label));
+  if (task) {
+    const actions = element('div','task-actions');
+    const edit = element('button','task-edit','Edit');
+    const remove = element('button','task-remove','Remove');
+    edit.setAttribute('aria-label','Edit task ' + title);
+    remove.setAttribute('aria-label','Remove task ' + title);
+    edit.onclick = () => showEditor('task',data);
+    remove.onclick = () => removeRecord('task',data);
+    actions.append(edit,remove);
+    row.append(actions);
+  }
+  return row;
+}
+const closedApplications = new Set(['Submitted','Decided']);
+const applicationDate = new Intl.DateTimeFormat('en-GB', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+
+function applicationLink(label, address) {
+  if (!address) return null;
+  const link = element('a','application-link',label + ' ↗');
+  link.href = address;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+function collegeRecord(data) {
+  const row = element('div','row college-row');
+  row.dataset.collegeId = data.id;
+  const school = element('button','item college-school');
+  school.type = 'button';
+  school.setAttribute('aria-label','Edit ' + data.school);
+  school.append(element('strong','',data.school), element('small','',data.program));
+  school.onclick = () => showEditor('college',data);
+  const info = element('div','college-info');
+  info.append(school,element('span','tag',data.stage));
+  const clock = element('div','application-clock');
+  clock.append(element('span','application-round'),element('span','application-countdown'));
+  const detail = element('p','application-detail');
+  const timing = element('p','application-timing');
+  const links = element('div','application-links');
+  for (const link of [applicationLink('Portal',data.portal),applicationLink('Dates',data.deadline_source)]) {
+    if (link) links.append(link);
+  }
+  row.append(info,clock,detail,timing,links);
+  if (data.deadline_note) row.append(element('p','application-note',data.deadline_note));
+  return row;
+}
+function activeDeadline(item, now) {
+  const rounds = item.deadlines || [];
+  const index = rounds.findIndex((round) => round.ends_at > now);
+  return {next:rounds[index], previous:index > 0 ? rounds[index-1] : null, last:rounds.at(-1)};
+}
+function deadlineDate(round) {
+  return applicationDate.format(new Date(round.date + 'T00:00:00Z'));
+}
+function deadlineCountdown(endsAt, now) {
+  const seconds = Math.max(0, Math.ceil(endsAt - now));
+  const days = Math.floor(seconds / 86400);
+  const time = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
+    .map((number) => String(number).padStart(2,'0')).join(':');
+  return (days ? days + 'd ' : '') + time;
+}
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+function renderApplicationClocks() {
+  const now = Date.now() / 1000;
+  for (const row of all('.college-row')) {
+    const item = ui.data.colleges.find((college) => String(college.id) === row.dataset.collegeId);
+    if (!item) continue;
+    const {next, previous, last} = activeDeadline(item,now);
+    const clock = row.querySelector('.application-clock');
+    clock.hidden = !next;
+    if (next) {
+      setText(row.querySelector('.application-round'),next.label);
+      setText(row.querySelector('.application-countdown'),deadlineCountdown(next.ends_at,now));
+    }
+    const detail = next
+      ? (previous ? previous.label + ' ended. ' : '') + next.label + ' deadline is ' + deadlineDate(next) + '.'
+      : last ? last.label + ' ended on ' + deadlineDate(last) + '.' : 'No deadline set.';
+    setText(row.querySelector('.application-detail'),detail);
+    const timing = row.querySelector('.application-timing');
+    timing.hidden = !next;
+    if (next) {
+      const zone = item.deadline_zone || 'Local time';
+      setText(timing,(next.time || 'Estimated end of day') + ' · ' + zone);
+    }
+  }
+  const open = ui.data.tasks.filter((task) => !task.done);
+  const dated = open.filter((item) => item.due).map((item) => [item.due,item.title]);
+  for (const item of ui.data.colleges) {
+    const {next} = activeDeadline(item,now);
+    if (next && !closedApplications.has(item.stage)) dated.push([next.date,'Apply to ' + item.school]);
+  }
+  dated.sort(([a],[b]) => a.localeCompare(b));
+  setText($('next-item'),dated.length ? dated[0][1] + ' · Due ' + prettyDate(dated[0][0])
+    : open[0]?.title || 'Add a task or an application deadline to get started.');
+}
+
+function renderRecords() {
+  const open = ui.data.tasks.filter((item) => !item.done);
+  $('task-count').textContent = open.length + (open.length === 1 ? ' open task' : ' open tasks');
+  let tasks = open;
+  if (ui.view === 'overview') tasks = open.slice(0,3);
+  else if (ui.filter === 'all') tasks = ui.data.tasks;
+  else if (ui.filter === 'done') tasks = ui.data.tasks.filter((item) => item.done);
+  $('task-list').replaceChildren(...(tasks.length ? tasks.map((item) => record('task',item)) : [
+    empty(ui.filter === 'done' && ui.view === 'tasks' ? 'No completed tasks yet' : 'Your task list is clear',
+      'Add an assignment, a study block, or an application task.')
+  ]));
+  const colleges = ui.view === 'overview' ? ui.data.colleges.slice(0,5) : ui.data.colleges;
+  $('college-count').textContent = ui.data.colleges.length
+    ? ui.data.colleges.length + (ui.data.colleges.length === 1 ? ' application tracked' : ' applications tracked')
+    : 'School, deadlines, and application stages';
+  $('college-list').replaceChildren(...(colleges.length ? colleges.map(collegeRecord) : [
+    empty('No applications tracked','Add a college to track its deadline, stage, and notes.')
+  ]));
+  renderApplicationClocks();
+}
+function renderStatus() {
+  const state = ui.data.voice;
+  const paused = state === 'paused';
+  const active = ['activated','working','answering','reading screen','speaking','waiting for command','waiting for task name','waiting for focus duration'].includes(state);
+  const ready = state.startsWith('listening');
+  const issue = state.includes('error');
+  const alarmListening = ui.data.focus_alarm_end > 0 && !paused && !issue;
+  const label = ui.offline ? 'Disconnected' : paused ? 'Mic paused' : alarmListening ? 'Focus alarm' : ready ? 'Voice ready'
+    : issue ? 'Audio issue' : active ? 'Jarvis is active' : 'Starting voice';
+  const detail = ui.offline ? 'Restart Hey Jarvis to reconnect' : paused ? 'Resume to use the wake phrase'
+    : issue ? 'Check the Windows microphone' : alarmListening ? 'Say “Stop” to silence the alarm'
+    : state === 'waiting for task name' ? 'Listening for the task name'
+    : state === 'waiting for focus duration' ? 'Listening for the focus duration'
+    : state === 'waiting for command' ? 'Listening for your command'
+    : state === 'answering' ? 'Preparing a spoken answer'
+    : state === 'reading screen' ? 'Reading the active window'
+    : state === 'speaking' ? 'Answering out loud'
+    : state === 'working' ? 'Running the action' : 'Say “Hey Jarvis”';
+  $('voice-status').textContent = label;
+  $('voice-prompt').textContent = detail;
+  $('side-status').textContent = label;
+  $('side-dot').classList.toggle('online', !ui.offline && (ready || active));
+  $('orb').classList.toggle('active', !ui.offline && (active || alarmListening));
+  $('orb').classList.toggle('idle', ui.offline || paused || issue);
+  $('voice-toggle').textContent = paused ? 'Resume microphone' : 'Pause microphone';
+  $('voice-toggle').disabled = ui.offline;
+}
+const clockDate = new Intl.DateTimeFormat(undefined, {weekday:'long', month:'long', day:'numeric'});
+const clockDial = $('local-dial').getContext('2d');
+let lastClockSecond = -1;
+function renderLocalClock() {
+  const now = new Date();
+  const epochSecond = Math.floor(now.getTime() / 1000);
+  if (epochSecond === lastClockSecond) return;
+  lastClockSecond = epochSecond;
+  const hours = now.getHours();
+  const minutes = now.getMinutes();
+  const seconds = now.getSeconds();
+  const two = (value) => String(value).padStart(2,'0');
+  $('local-minutes').textContent = two(hours) + ':' + two(minutes);
+  $('local-seconds').textContent = ':' + two(seconds);
+  $('local-time').dateTime = now.toISOString();
+  const date = clockDate.format(now);
+  if ($('today').textContent !== date) $('today').textContent = date;
+  if (!clockDial) return;
+
+  const dial = clockDial;
+  const turn = 2 * Math.PI;
+  const center = 56;
+  const radius = 49;
+  const start = -Math.PI / 2;
+  dial.setTransform(dial.canvas.width / 112, 0, 0, dial.canvas.height / 112, 0, 0);
+  dial.clearRect(0, 0, 112, 112);
+  const glow = dial.createRadialGradient(center, center, 3, center, center, radius);
+  glow.addColorStop(0, '#2b2b2b');
+  glow.addColorStop(1, '#151515');
+  dial.beginPath();
+  dial.arc(center, center, radius, 0, turn);
+  dial.fillStyle = glow;
+  dial.fill();
+  dial.strokeStyle = '#575757';
+  dial.lineWidth = 2;
+  dial.stroke();
+  function hand(angle, from, to, color, width) {
+    dial.beginPath();
+    dial.moveTo(center + Math.cos(angle) * from, center + Math.sin(angle) * from);
+    dial.lineTo(center + Math.cos(angle) * to, center + Math.sin(angle) * to);
+    dial.strokeStyle = color;
+    dial.lineWidth = width;
+    dial.lineCap = 'round';
+    dial.stroke();
+  }
+  for (let i = 0; i < 12; i++) {
+    hand(start + i * turn / 12, i % 3 ? 36 : 33, 40, i % 3 ? '#818181' : '#d7d7d7', 2);
+  }
+  if (seconds) {
+    dial.beginPath();
+    dial.arc(center, center, radius, start, start + seconds * turn / 60);
+    dial.strokeStyle = '#e1e1e1';
+    dial.lineWidth = 2;
+    dial.stroke();
+  }
+  hand(start + (hours + minutes / 60) * turn / 12, 0, 23, '#fafafa', 4);
+  hand(start + (minutes + seconds / 60) * turn / 60, 0, 31, '#a0a0a0', 3);
+  hand(start + seconds * turn / 60, -6, 37, '#e1e1e1', 2);
+  dial.beginPath();
+  dial.arc(center, center, 3, 0, turn);
+  dial.fillStyle = '#f1f1f1';
+  dial.fill();
+}
+function renderClock() {
+  const remaining = Math.max(0, Math.ceil(ui.data.focus_end - Date.now()/1000));
+  const running = remaining > 0;
+  const finished = ui.data.focus_end > 0 && !running;
+  const seconds = running ? remaining : finished ? 0 : ui.minutes*60;
+  $('clock').textContent = [Math.floor(seconds/60),seconds%60].map((n) => String(n).padStart(2,'0')).join(':');
+  const ringing = ui.data.focus_alarm_end > 0;
+  $('focus-status').textContent = ringing ? 'Focus alarm ringing'
+    : running ? 'Focus session running' : finished ? 'Focus session complete' : 'Choose a study block';
+  $('focus-start').textContent = ringing ? 'Stop alarm' : running ? 'End focus' : 'Start focus';
+  all('[data-minutes]').forEach((button) => {
+    button.disabled = running;
+    button.setAttribute('aria-pressed',String(Number(button.dataset.minutes) === ui.minutes));
+  });
+}
+function shortDuration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + 'm';
+  return Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + minutes % 60 + 'm' : '');
+}
+function renderStudy() {
+  const progress = ui.data.study;
+  if (!progress) return;
+  $('study-time').textContent = shortDuration(progress.seconds);
+  $('study-sessions').textContent = progress.sessions;
+  $('study-tasks').textContent = progress.study_tasks;
+  const days = progress.daily;
+  $('study-week').textContent = 'This week · ' + prettyDate(days[0].day) + ' – ' + prettyDate(days.at(-1).day);
+  const max = Math.max(1800, ...days.map((item) => item.seconds));
+  const weekday = new Intl.DateTimeFormat(undefined, {weekday:'short'});
+  const columns = days.map((item) => {
+    const day = new Date(item.day + 'T12:00:00');
+    const label = weekday.format(day);
+    const box = element('div', 'study-day');
+    const bar = element('progress');
+    bar.max = max;
+    bar.value = item.seconds;
+    bar.setAttribute('aria-label', label + ': ' + shortDuration(item.seconds));
+    box.title = label + ': ' + shortDuration(item.seconds);
+    box.append(bar, element('small', '', label));
+    return box;
+  });
+  $('study-days').replaceChildren(...columns);
+  const rows = progress.recent.map((session) => {
+    const row = element('div', 'row study-session');
+    const caption = element('div', 'item');
+    const day = new Date(session.ended_at * 1000).toLocaleDateString(undefined, {month:'short', day:'numeric'});
+    caption.append(element('strong', '', session.subject), element('small', '', day));
+    row.append(caption, element('span', 'tag', shortDuration(session.seconds)));
+    return row;
+  });
+  $('study-history').replaceChildren(...(rows.length ? rows :
+    [empty('No study time logged yet', 'Finish a focus session or log time you already studied.')]));
+}
+function setView(view) {
+  ui.view = view;
+  $('hero').hidden = view !== 'overview';
+  $('view-title').hidden = view === 'overview';
+  $('view-title').textContent = titles[view] || '';
+  $('board').classList.toggle('single', view !== 'overview');
+  $('task-filters').hidden = view !== 'tasks';
+  all('nav [data-view]').forEach((button) => {
+    if (button.dataset.view === view) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  all('[data-panel]').forEach((panel) => {
+    const progressView = view === 'focus' && panel.dataset.panel === 'progress';
+    panel.hidden = panel.dataset.panel === 'gmail' ? view !== 'gmail' :
+      view !== 'overview' && panel.dataset.panel !== view && !progressView;
+  });
+  all('.card > [data-view]').forEach((button) => { button.hidden = view !== 'overview'; });
+  renderRecords();
+}
+const fields = {
+  task:[['title','Task','text',160,true], ['category','Category',['Study','General','College']],
+    ['priority','Priority',['High','Normal','Low']], ['due','Due date','date']],
+  study:[['subject','Subject','text',100], ['minutes','Minutes studied','number',720,true]],
+  college:[['school','College or university','text',130,true], ['program','Program','text',140],
+    ['stage','Stage',['Planning','Researching','Preparing','Submitted','Decided']],
+    ['portal','Application portal','url',1500], ['due','Single deadline','date'],
+    ['deadline_zone','Deadline time zone','text',64], ['deadline_source','Source for application dates','url',1500],
+    ['deadline_note','Deadline note','text',280], ['notes','Requirements and notes','textarea',3000]]
+};
+
+function roundEditor(data, singleDeadline) {
+  const fieldset = element('fieldset','round-editor');
+  const legend = element('legend','','Application rounds');
+  const rows = element('div','round-edit-rows');
+  const add = element('button','button subtle','Add round');
+  add.type = 'button';
+  const sync = () => {
+    singleDeadline.disabled = rows.children.length > 0;
+    singleDeadline.closest('.field').hidden = singleDeadline.disabled;
+    add.disabled = rows.children.length >= 12;
+  };
+  const insert = (round = {}) => {
+    const row = element('div','round-edit-row');
+    for (const [name,label,type,maxLength] of [['label','Round name','text',60],['date','Deadline','date'],['time','Cutoff time','time']]) {
+      const wrapper = element('label','field',label);
+      const input = element('input');
+      input.type = type;
+      input.dataset.roundField = name;
+      input.required = name !== 'time';
+      if (maxLength) input.maxLength = maxLength;
+      input.value = round[name] || '';
+      wrapper.append(input);
+      row.append(wrapper);
+    }
+    const remove = element('button','button subtle icon-button','×');
+    remove.type = 'button';
+    remove.setAttribute('aria-label','Remove application round');
+    remove.onclick = () => { row.remove(); sync(); };
+    row.append(remove);
+    rows.append(row);
+    sync();
+  };
+  add.onclick = () => { insert(); rows.lastElementChild.querySelector('input').focus(); };
+  fieldset.append(legend,rows,add);
+  for (const round of data.rounds || []) insert(round);
+  sync();
+  return fieldset;
+}
+function showEditor(type, data = {}) {
+  ui.editor = {type,record:data,id:data.id};
+  $('editor-title').textContent = type === 'study' ? 'Log study session'
+    : (data.id ? 'Edit ' : 'Add ') + (type === 'task' ? 'task' : 'application');
+  $('delete-record').hidden = !data.id;
+  flash('',false,$('editor-error'));
+  const controls = fields[type].map(([name,label,kind,limit,required]) => {
+    const wrapper = element('label','field' + (['title','school','notes','portal','deadline_source','deadline_note'].includes(name) ? ' wide' : ''),label);
+    const input = element(Array.isArray(kind) ? 'select' : kind === 'textarea' ? 'textarea' : 'input');
+    if (Array.isArray(kind)) kind.forEach((option) => input.append(element('option','',option)));
+    else if (kind !== 'textarea') input.type = kind;
+    if (kind === 'number') {
+      input.min = 1;
+      input.max = limit;
+      input.step = 1;
+    } else if (limit) input.maxLength = limit;
+    input.name = name;
+    input.required = Boolean(required);
+    input.value = data[name] || ({category:'Study',priority:'Normal',stage:'Researching'}[name] || '');
+    if (name === 'deadline_zone') input.placeholder = 'Example: UTC';
+    if (name === 'due' && data.rounds?.length) input.value = '';
+    wrapper.append(input);
+    return wrapper;
+  });
+  if (type === 'college') {
+    const deadline = controls.flatMap((wrapper) => [...wrapper.querySelectorAll('input[name=due]')])[0];
+    controls.splice(controls.length - 1,0,roundEditor(data,deadline));
+  }
+  $('editor-fields').replaceChildren(...controls);
+  $('editor').showModal();
+  controls[0].querySelector('input').focus();
+}
+function renderGmail() {
+  const gmail = ui.data.gmail;
+  $('gmail-nav').hidden = !gmail;
+  $('gmail-email').textContent = gmail?.email || 'Gmail account';
+  $('gmail-status').textContent = gmail ? (gmail.connected ? 'Connected' : 'Ready to connect') : 'Gmail setup is unavailable';
+  $('gmail-form').hidden = !gmail || gmail.connected;
+  $('gmail-connected').hidden = !gmail?.connected;
+}
+function reportPresence(visible = document.visibilityState === 'visible') {
+  if (!ui.data.token) return;
+  fetch('/api/presence', {
+    method:'POST', keepalive:true, headers:{
+      'Content-Type':'application/json', 'X-Jarvis-Token':ui.data.token
+    },
+    body:JSON.stringify({tab:presence.tab, visible, sequence:++presence.sequence})
+  }).catch(() => {});
+}
+async function refresh() {
+  try {
+    const response = await fetch('/api/state',{cache:'no-store'});
+    if (!response.ok) throw new Error('Dashboard is unavailable.');
+    const data = await response.json();
+    const first = !ui.data.token;
+    if (first || data.focus_end !== ui.data.focus_end) ui.minutes = data.focus_minutes;
+    const changed = first || JSON.stringify([data.tasks,data.colleges]) !== JSON.stringify([ui.data.tasks,ui.data.colleges]);
+    const studyChanged = first || JSON.stringify(data.study) !== JSON.stringify(ui.data.study);
+    const reconnected = data.token !== ui.data.token;
+    ui.data = data;
+    ui.offline = false;
+    if (reconnected) reportPresence();
+    if (changed) renderRecords();
+    if (studyChanged) renderStudy();
+    renderGmail();
+  } catch { ui.offline = true; }
+  renderStatus();
+  renderClock();
+}
+async function send(payload) {
+  if (!ui.data.token) throw new Error('The local dashboard is connecting. Try again in a moment.');
+  const response = await fetch('/api/action',{method:'POST',headers:{
+    'Content-Type':'application/json','X-Jarvis-Token':ui.data.token
+  },body:JSON.stringify(payload)});
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'The action did not finish.');
+  await refresh();
+  return result;
+}
+async function perform(payload) {
+  if (ui.busy) return;
+  ui.busy = true;
+  try {
+    const result = await send(payload);
+    if (result.editor === 'task') {
+      showEditor('task',result.record || {category:result.category});
+      flash('');
+    } else if (result.remove_task) {
+      await removeRecord('task',result.remove_task);
+    } else {
+      if (result.view) setView(result.view);
+      flash(result.message);
+    }
+  }
+  catch (error) { flash(error.message,true); }
+  finally { ui.busy = false; }
+}
+async function manageGmail(payload, button) {
+  button.disabled = true;
+  const feedback = $('gmail-feedback');
+  flash(payload.action === 'gmail_connect' ? 'Connecting to Gmail…' : 'Disconnecting…', false, feedback);
+  try {
+    const result = await send(payload);
+    flash(result.message, false, feedback);
+  } catch (error) {
+    flash(error.message, true, feedback);
+  } finally {
+    button.disabled = false;
+  }
+}
+$('gmail-form').onsubmit = (event) => {
+  event.preventDefault();
+  const input = $('gmail-password');
+  const password = input.value;
+  input.value = '';
+  manageGmail({action:'gmail_connect', email:$('gmail-address').value, app_password:password}, $('gmail-connect'));
+};
+$('gmail-disconnect').onclick = () => manageGmail({action:'gmail_disconnect'}, $('gmail-disconnect'));
+all('[data-view]').forEach((button) => button.onclick = () => setView(button.dataset.view));
+all('[data-add]').forEach((button) => button.onclick = () => showEditor(button.dataset.add));
+all('[data-dismiss]').forEach((button) => button.onclick = () => $('editor').close());
+all('[data-command]').forEach((button) => button.onclick = () => perform({action:'command',command:button.dataset.command}));
+all('[data-minutes]').forEach((button) => button.onclick = () => { ui.minutes = Number(button.dataset.minutes); renderClock(); });
+all('[data-filter]').forEach((button) => button.onclick = () => {
+  ui.filter = button.dataset.filter;
+  all('[data-filter]').forEach((entry) => entry.setAttribute('aria-pressed',String(entry === button)));
+  renderRecords();
+});
+$('command-form').onsubmit = (event) => {
+  event.preventDefault();
+  const command = $('command-input').value.trim();
+  if (command) perform({action:'command',command});
+};
+$('focus-start').onclick = () => {
+  const deadline = ui.data.focus_alarm_end;
+  return perform(deadline ? {action:'focus_alarm_dismiss',deadline}
+    : {action:'focus',minutes:ui.data.focus_end > Date.now()/1000 ? 0 : ui.minutes});
+};
+$('voice-toggle').onclick = () => perform({action:'toggle_voice'});
+$('editor-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    if (ui.editor.type === 'college') {
+      data.rounds = all('#editor .round-edit-row').map((row) => Object.fromEntries(
+        [...row.querySelectorAll('[data-round-field]')].map((input) => [input.dataset.roundField,input.value])
+      ));
+      if (!data.due) data.due = '';
+    }
+    const payload = ui.editor.type === 'study'
+      ? {action:'study_log', subject:data.subject, minutes:Number(data.minutes)}
+      : {action:ui.editor.type + '_save', id:ui.editor.id, ...data};
+    const result = await send(payload);
+    $('editor').close();
+    flash(result.message);
+  } catch (error) { flash(error.message,true,$('editor-error')); }
+  finally { button.disabled = false; }
+};
+async function removeRecord(type, record, fromEditor = false) {
+  const name = type === 'task' ? record.title : record.school;
+  if (!window.confirm('Remove “' + name + '”?')) return;
+  try {
+    const payload = {action:type + '_delete',id:record.id};
+    if (type === 'task') payload.title = record.title;
+    await send(payload);
+    if (fromEditor) $('editor').close();
+    flash('Removed.');
+  } catch (error) {
+    flash(error.message,true,fromEditor ? $('editor-error') : $('feedback'));
+  }
+}
+$('delete-record').onclick = () => removeRecord(ui.editor.type,ui.editor.record,true);
+document.addEventListener('keydown',(event) => {
+  if (event.key === '/' && !$('editor').open && !['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)) {
+    event.preventDefault();
+    $('command-input').focus();
+  }
+});
+renderLocalClock();
+setView(window.location.hash === '#gmail' ? 'gmail' : 'overview');
+document.addEventListener('visibilitychange', () => reportPresence());
+window.addEventListener('pageshow', () => reportPresence());
+window.addEventListener('pagehide', () => reportPresence(false));
+refresh();
+setInterval(() => { if (document.visibilityState === 'visible') reportPresence(true); },2000);
+setInterval(() => { if (!ui.busy) refresh(); },3000);
+setInterval(renderClock,450);
+setInterval(renderLocalClock,250);
+setInterval(renderApplicationClocks,1000);

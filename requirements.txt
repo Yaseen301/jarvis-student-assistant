@@ -1,0 +1,12 @@
+OpenJarvis @ git+https://github.com/open-jarvis/OpenJarvis.git@bb5bd1aaea8c7d962c3d65f4816cfb7022cc4836
+comtypes==1.5.0
+faster-whisper==1.2.1
+numpy==2.2.6
+onnxruntime==1.24.2
+openwakeword==0.6.0
+Pillow==13.0.0
+piper-tts==1.8.0
+psutil==7.2.2
+pystray==0.19.5
+sounddevice==0.5.6
+tzdata==2025.3
