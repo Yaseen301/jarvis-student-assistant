@@ -7,7 +7,9 @@
   <meta name="description" content="A voice-first study assistant for tasks, focus, college applications, and Gmail.">
   <title>JARVIS · My Workspace</title>
   <link rel="stylesheet" href="/ui.css">
+  <link rel="stylesheet" href="/daily-routines.css">
   <script src="/study-history.js" defer></script>
+  <script src="/daily-routines.js" defer></script>
   <script src="/ui.js" defer></script>
 </head>
 <body>
@@ -19,6 +21,8 @@
       <button type="button" data-view="tasks"><span aria-hidden="true">☷</span> Tasks</button>
       <button type="button" data-view="colleges"><span aria-hidden="true">◇</span> Applications</button>
       <button type="button" data-view="focus"><span aria-hidden="true">◷</span> Focus</button>
+      <button type="button" data-view="meditate"><span aria-hidden="true">◉</span> Meditate</button>
+      <button type="button" data-view="prayer"><span aria-hidden="true">☾</span> Prayer</button>
       <button type="button" data-view="rain"><span aria-hidden="true">♫</span> Playlist</button>
       <button type="button" data-view="gmail" id="gmail-nav" hidden><span aria-hidden="true">@</span> Gmail</button>
     </nav>
@@ -29,6 +33,10 @@
       <h1 class="workspace-title">My Workspace</h1>
       <button type="button" class="button primary" data-add="task">＋ New task</button>
     </header>
+    <section class="card prayer-alert" id="prayer-alert" aria-labelledby="prayer-alert-title" hidden>
+      <div><h2 id="prayer-alert-title">Prayer reminder</h2><p id="prayer-alert-detail"></p></div>
+      <div id="prayer-alert-actions" class="routine-actions"></div>
+    </section>
     <section class="hero" id="hero">
       <div class="hero-copy">
         <section class="local-clock" aria-label="Local clock">
@@ -138,6 +146,64 @@
         <ul id="rain-list" class="rain-list" aria-label="Tracks"></ul>
         <p id="rain-feedback" class="feedback" aria-live="polite" hidden></p>
       </section>
+      <section class="card meditation-card" data-panel="meditate" aria-label="Meditation setup" hidden>
+        <div class="meditation-intro">
+          <div><h2>Take a quiet moment</h2><p>Close your eyes and let your breath set the pace.</p></div>
+          <form id="meditation-form" class="meditation-form">
+            <div class="routine-actions" role="group" aria-label="Meditation presets">
+              <button type="button" class="button subtle" data-meditation-minutes="5" aria-pressed="true">5 min</button>
+              <button type="button" class="button subtle" data-meditation-minutes="10" aria-pressed="false">10 min</button>
+              <button type="button" class="button subtle" data-meditation-minutes="15" aria-pressed="false">15 min</button>
+              <button type="button" class="button subtle" data-meditation-minutes="20" aria-pressed="false">20 min</button>
+            </div>
+            <label class="routine-field">Minutes <input id="meditation-minutes" type="number" min="1" max="120" value="5" required></label>
+            <button type="submit" class="button primary" id="meditation-start" disabled>Start meditation</button>
+          </form>
+        </div>
+        <div class="study-stats routine-stats" aria-label="Meditation streak">
+          <div><strong id="meditation-streak">0</strong><small>Current streak · days</small></div>
+          <div><strong id="meditation-longest">0</strong><small>Longest streak · days</small></div>
+          <div><strong id="meditation-days">0</strong><small>Days meditated</small></div>
+        </div>
+        <p id="meditation-today" class="routine-muted"></p>
+        <p id="meditation-feedback" class="feedback" role="status" hidden></p>
+      </section>
+      <section class="card prayer-card" data-panel="prayer" aria-label="Prayer settings and tracker" hidden>
+        <div class="prayer-settings">
+          <div><h2>Prayer reminders</h2><p class="routine-muted">A reminder 20 minutes before each prayer and the adhan at prayer time.</p></div>
+          <label class="routine-toggle"><input id="prayer-enabled" type="checkbox" role="switch" disabled><span>Enable prayer</span></label>
+        </div>
+        <p id="prayer-feedback" class="feedback" role="status" hidden></p>
+        <div id="prayer-content" hidden>
+          <div class="prayer-upcoming">
+            <div><p id="next-prayer-label" class="routine-muted">Next prayer</p><strong id="next-prayer-name">—</strong><span id="next-prayer-time"></span></div>
+            <div class="routine-actions">
+              <label class="routine-field">City <select id="prayer-city" aria-label="Prayer city"></select></label>
+              <button type="button" class="button subtle" id="adhan-preview">Preview adhan</button>
+            </div>
+          </div>
+          <div class="prayer-log-head">
+            <h2>Daily prayer log</h2>
+            <div class="routine-actions">
+              <button type="button" class="button subtle" id="prayer-previous" aria-label="Previous day">‹</button>
+              <input type="date" id="prayer-date" aria-label="Prayer log date">
+              <button type="button" class="button subtle" id="prayer-next" aria-label="Next day">›</button>
+            </div>
+          </div>
+          <ul id="prayer-list" class="prayer-list" aria-label="Five daily prayers"></ul>
+          <h2 class="prayer-consistency">Last 7 days</h2>
+          <div class="study-stats routine-stats" aria-label="Prayer consistency for the last seven days">
+            <div><strong id="prayed-count">0</strong><small>Prayed on time</small></div>
+            <div><strong id="later-count">0</strong><small>Prayed later</small></div>
+            <div><strong id="missed-count">0</strong><small>Logged as missed</small></div>
+          </div>
+          <blockquote class="prayer-quote">
+            <p id="prayer-verse" dir="rtl" lang="ar"></p>
+            <p id="prayer-translation"></p>
+            <a id="prayer-verse-link" href="https://quran.com/94/5" target="_blank" rel="noopener noreferrer">Qur’an 94:5</a>
+          </blockquote>
+        </div>
+      </section>
       <section class="card gmail-card" data-panel="gmail" hidden>
         <div class="card-head"><div><h2 id="gmail-email">Gmail account</h2><p id="gmail-status">Checking connection</p></div></div>
         <form id="gmail-form" method="post" hidden>
@@ -170,6 +236,17 @@
       </section>
     </div>
   </main>
+  <dialog class="meditation-session" id="meditation-session" aria-label="Meditation timer">
+    <div class="meditation-center">
+      <time id="meditation-clock" role="timer" aria-label="Time remaining">00:00</time>
+      <p id="meditation-guidance"></p>
+      <div class="routine-actions">
+        <button type="button" class="button subtle" id="meditation-stop">Stop meditation</button>
+        <button type="button" class="button subtle" id="meditation-stop-adhan" hidden>Stop adhan</button>
+      </div>
+      <p id="meditation-session-feedback" role="alert" hidden></p>
+    </div>
+  </dialog>
   <dialog id="editor">
     <form id="editor-form">
       <div class="dialog-head"><h2 id="editor-title"></h2><button type="button" data-dismiss class="button subtle icon-button" aria-label="Close">×</button></div>

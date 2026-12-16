@@ -4,7 +4,8 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const ui = {data:{tasks:[], colleges:[], focus_end:0, focus_alarm_end:0, focus_minutes:25, voice:'connecting'},
   view:'overview', filter:'open', minutes:25, editor:null, busy:false, offline:true};
 const presence = {tab:crypto.randomUUID(), sequence:0};
-const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', rain:'Playlist', gmail:'Gmail'};
+const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', meditate:'Meditate',
+  prayer:'Prayer', rain:'Playlist', gmail:'Gmail'};
 
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -323,12 +324,13 @@ function setView(view) {
   });
   all('[data-panel]').forEach((panel) => {
     const progressView = view === 'focus' && ['progress','calendar'].includes(panel.dataset.panel);
-    panel.hidden = ['gmail','rain'].includes(panel.dataset.panel) ? panel.dataset.panel !== view :
+    panel.hidden = ['gmail','rain','meditate','prayer'].includes(panel.dataset.panel) ? panel.dataset.panel !== view :
       view !== 'overview' && panel.dataset.panel !== view && !progressView;
   });
   all('.card > [data-view]').forEach((button) => { button.hidden = view !== 'overview'; });
   renderRecords();
   renderRain();
+  updateRoutines();
 }
 const fields = {
   task:[['title','Task','text',160,true], ['category','Category',['Study','General','College']],
@@ -450,6 +452,7 @@ async function refresh() {
   renderStatus();
   renderClock();
   renderRain();
+  updateRoutines();
   syncWorkspaceVideo();
 }
 async function send(payload) {
@@ -515,7 +518,7 @@ function syncWorkspaceVideo() {
   const playlist = ui.data.rain;
   const track = playlist?.tracks.find((item) => item.id === playlist.selected);
   const current = workspaceVideo.dataset.track;
-  if (ui.offline || document.hidden || track?.kind !== 'video' || !playlist.playing) {
+  if (ui.offline || document.hidden || ui.data.routines?.meditation.active || track?.kind !== 'video' || !playlist.playing) {
     showWorkspaceVideo(false);
     if (!workspaceVideo.paused) workspaceVideo.pause();
     if (current && (current !== track?.id || !playlist?.position || workspaceVideo.ended)) {
@@ -771,19 +774,22 @@ document.addEventListener('keydown',(event) => {
 });
 renderLocalClock();
 const initialView = window.location.hash.slice(1);
-setView(['gmail','rain','focus'].includes(initialView) ? initialView : 'overview');
+setView(['gmail','rain','focus','meditate','prayer'].includes(initialView) ? initialView : 'overview');
 bindStudyHistory();
+bindDailyRoutines();
 document.addEventListener('visibilitychange', () => {
   reportPresence();
   syncWorkspaceVideo();
   pollPlaylist();
 });
+
 window.addEventListener('pageshow', () => reportPresence());
 window.addEventListener('pagehide', () => reportPresence(false));
 refresh();
 setInterval(() => { if (document.visibilityState === 'visible') reportPresence(true); },2000);
 setInterval(() => { if (!ui.busy) refresh(); },3000);
 setInterval(renderClock,450);
+setInterval(renderRoutineClock,450);
 setInterval(renderRainTimeline,450);
 setInterval(pollPlaylist,550);
 setInterval(renderLocalClock,250);

@@ -21,6 +21,7 @@ import time
 import numpy as np
 import sounddevice as sd
 
+from daily_routines import DailyRoutines
 from floating_panel import FloatingPanel, WorkspacePresence
 from focus_alarm import FocusAlarm, alarm_stop_request
 from focus_cleanup import cleanup_request, run_cleanup
@@ -30,7 +31,7 @@ from spotify_playback import open_and_resume, spotify_request
 from study_answers import MODEL, capture_window, question_mode, stream_answer
 from student_plan import (
     CANCEL_WORDS, FOCUS_QUESTION, FOCUS_STOP, LOG_STUDY, STUDY_PROGRESS_COMMANDS, STUDY_REQUEST,
-    TASK_COMPLETE_REQUEST, StudentPlan, URL, college_deadline_request, focus_start_request, portal_request,
+    TASK_COMPLETE_REQUEST, StudentPlan, URL, college_deadline_request, focus_minutes, focus_start_request, portal_request,
     serve, task_creation_title, task_maintenance, task_request, task_title, workspace_request,
 )
 import windows_actions
@@ -41,11 +42,14 @@ RUNTIME = ROOT / ".runtime"
 MODELS = RUNTIME / "models" / "voice"
 WORKSPACE = RUNTIME / "workspace"
 NOTE_REQUEST = re.compile(r"^(?:take a note|make a note|write a note)[\s,:-]+(.+)$", re.I)
+MEDITATION_START = re.compile(r"(?:start (?:a )?meditation(?: timer)?|meditate)(?: (?:for )?(?P<duration>.+))?")
+MEDITATION_STOP = {"stop meditation", "stop the meditation", "end meditation", "stop the meditation timer"}
+ADHAN_STOP = {"stop adhan", "stop the adhan", "stop azan", "stop the call to prayer"}
 CHAIN_JOIN = re.compile(
     r"[, ]*(?P<join>\band(?:[\s,]+then)?\b|\bthen\b|;)[\s,]*"
     r"(?=(?:(?:please|can you|could you|would you)[, ]+)*(?:"
     r"(?:open|launch|go|start|begin|set|stop|end|cancel|clear|close|quit|exit|shut|"
-    r"add|create|make|edit|rename|remove|delete|complete|mark|track|log|record|"
+    r"add|create|make|edit|rename|remove|delete|complete|mark|track|log|record|meditate|"
     r"check|read|show|play|pause|resume|put|turn|take|write|what|when|how|why|tell|deadline|explain|solve|calculate)\b|(?:open|launch|show)(?-i:[A-Z])))",
     re.I,
 )
@@ -107,6 +111,7 @@ def is_chain_command(text):
     return bool(
         workspace_request(text) or portal_request(text) or college_deadline_request(text)
         or command in STUDY_PROGRESS_COMMANDS
+        or command in MEDITATION_STOP or command in ADHAN_STOP or MEDITATION_START.fullmatch(command)
         or cleanup_request(text) or rain_request(text) or video_request(text) or spotify_request(text)
         or task_request(text) is not None or task_maintenance(text) is not None
         or TASK_COMPLETE_REQUEST.fullmatch(text.strip(" .!?"))
@@ -176,6 +181,7 @@ class HandsFree:
         self.plan = StudentPlan(RUNTIME / "student.sqlite3")
         self.focus_alarm = FocusAlarm(self.plan)
         self.rain = RainPlayer(RUNTIME / "rain")
+        self.routines = DailyRoutines(self.plan, self.rain, ROOT / "assets" / "default-adhan.ogg")
         self.gmail = GmailConnection(RUNTIME / "gmail.dpapi")
         self.transcription = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-transcription")
         self.model_lock = threading.Lock()
@@ -281,6 +287,7 @@ class HandsFree:
             hotwords = (
                 "Hey Jarvis, add a task, add a new task, create a task, My Workspace, study progress, "
                 "start a focus timer, stop the focus timer, "
+                "start meditation for five minutes, stop meditation, stop the adhan, "
                 "clear distractions, open my workspace and, start a timer, check my Gmail, log study time, "
                 "Spotify, open Spotify and play a song, resume Spotify, "
                 "play rain sounds, pause rain sounds, play background video, stop background video, "
@@ -365,7 +372,19 @@ class HandsFree:
 
     def direct_action(self, text):
         started = time.perf_counter()
-        if cleanup_request(text):
+        command = normalized(text)
+        if command in MEDITATION_STOP:
+            result = self.routines.stop_meditation()
+        elif command in ADHAN_STOP:
+            result = "Adhan stopped." if self.routines.adhan.stop() else "The adhan has ended."
+        elif meditation := MEDITATION_START.fullmatch(command):
+            try:
+                duration = meditation["duration"]
+                result = self.routines.start_meditation(focus_minutes(duration) if duration else 5)
+                open_workspace()
+            except ValueError as error:
+                result = str(error)
+        elif cleanup_request(text):
             result = run_cleanup()
         elif media_command := rain_request(text) or video_request(text):
             try:
@@ -534,8 +553,8 @@ class HandsFree:
         self.play(self.greeting)
         heard = pending.result()
         text = inline_command(heard)
-        if not text and (task_request(heard) is not None or rain_request(heard)
-                         or video_request(heard) or spotify_request(heard)):
+        if not text and (task_request(heard) is not None or rain_request(heard) or video_request(heard) or spotify_request(heard)
+                         or MEDITATION_START.fullmatch(normalized(heard)) or normalized(heard) in MEDITATION_STOP | ADHAN_STOP):
             text = heard
         if not text:
             self.status("waiting for command")
@@ -757,10 +776,12 @@ def main():
                                  else "Hide floating panel", app.toggle_panel),
                 pystray.MenuItem(lambda _item: "Resume listening" if app.paused.is_set()
                                  else "Pause listening", app.toggle_pause),
+                pystray.MenuItem("Stop adhan", lambda *_: app.routines.adhan.stop()),
                 pystray.MenuItem("Quit Hey Jarvis", app.quit),
             ),
         )
-        dashboard = serve(app.plan, app, gmail=app.gmail, presence=app.workspace_presence, rain=app.rain)
+        dashboard = serve(app.plan, app, gmail=app.gmail, presence=app.workspace_presence,
+                          rain=app.rain, routines=app.routines)
         logger.info("My Workspace ready at %s", URL)
         worker = threading.Thread(target=app.listen, daemon=True)
         worker.start()
@@ -768,6 +789,9 @@ def main():
                          name="jarvis-focus-alarm", daemon=True).start()
         threading.Thread(target=app.prepare, name="jarvis-model-preparation", daemon=True).start()
         threading.Thread(target=app.remind_about_study, name="jarvis-study-reminder", daemon=True).start()
+        routine_worker = threading.Thread(target=app.routines.run, args=(app.stop, app.icon.notify),
+                                          name="jarvis-daily-routines", daemon=True)
+        routine_worker.start()
         try:
             try:
                 panel = FloatingPanel(app)
@@ -781,6 +805,7 @@ def main():
             app.stop.set()
             app.icon.stop()
             worker.join(timeout=2)
+            routine_worker.join(timeout=2)
             dashboard.shutdown()
             dashboard.server_close()
             app.transcription.shutdown(wait=False, cancel_futures=True)

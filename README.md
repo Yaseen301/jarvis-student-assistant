@@ -6,6 +6,8 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 
 - **Capture and organize work.** Add, edit, remove, and complete tasks by voice or in My Workspace. Say “Take a note” to save an idea. Jarvis asks for missing task details and listens for your reply.
 - **Stay focused.** Start or stop a focus timer, log study time, and browse past weeks and their sessions. The study calendar shows each day you studied, your current streak, and your longest streak. When a timer reaches zero, click **Stop alarm** or say **“Stop”**. The desktop alarm works with My Workspace closed.
+- **Make time to meditate.** Start a quiet countdown with changing breathing prompts and build a daily meditation streak.
+- **Track prayers if you choose.** Enable advance reminders, the adhan, and a private log for the five daily prayers.
 - **Track college applications.** Save each school’s portal, application stage, and early and regular rounds. Ask how many days, hours, and minutes are left or tell Jarvis to open the portal.
 - **Check Gmail.** Connect your own Google email account to check the unread count or open your inbox.
 - **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can resume Spotify, play local rain audio or a background video, and clear other windows and browser tabs for focus.
@@ -23,6 +25,14 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 | ![Playlist after adding an audio file and a video, with the Add media button visible](docs/screenshots/add-media-playlist.png) | ![Workspace cards and controls over a playing background video](docs/screenshots/background-video.png) |
 
 ![Yearly study calendar with weekly sessions, streaks, and the reminder control](docs/screenshots/study-calendar-streaks.png)
+
+| Meditation presets and streak | Distraction-free meditation timer |
+| --- | --- |
+| ![Meditation setup with duration presets and a sample daily streak](docs/screenshots/meditation-streak.png) | ![Full-screen countdown with a breathing prompt and Stop meditation button](docs/screenshots/meditation-timer.png) |
+
+| Optional prayer schedule and log | Adhan and quick controls |
+| --- | --- |
+| ![Enabled prayer switch, sample prayer log, seven-day totals, and Qur’an verse](docs/screenshots/prayer-log.png) | ![Workspace prayer alert with a Stop adhan button](docs/screenshots/prayer-adhan-alert.png) |
 
 The screenshots use sample records and demo media.
 
@@ -55,6 +65,8 @@ Say **“Hey Jarvis”** before a command. Once Jarvis asks a follow-up, say the
 | “Start a focus timer” | Asks for the duration. Give minutes or hours. |
 | “Open my workspace and start a timer for 45 minutes” | Runs both commands. |
 | “Stop the focus timer” | Ends a running timer. Say just “Stop” when the alarm is ringing. |
+| “Meditate for 10 minutes” | Opens the quiet meditation countdown. Say “Stop meditation” to end it early. |
+| “Stop the adhan” | Silences the prayer audio while keeping the prayer available to log. |
 | “How long until the Example University deadline?” | Reads the next application deadline and time remaining. |
 | “Open the Example University portal” | Opens the saved application portal. |
 | “Check my Gmail” | Reads the number of unread inbox messages after you connect Gmail. |
@@ -80,6 +92,14 @@ Open **Focus** to browse the weekly study totals and sessions. Select a box in t
 
 A day counts toward your streak when it has recorded study time from a focus timer or a manual log. Set the reminder time in the calendar or turn reminders off there. The default is **8:00 PM local time**. Jarvis shows a Windows notification while it is running if you have a streak to keep and still need to log study time that day.
 
+## Meditation and optional prayer reminders
+
+Open **Meditate** in My Workspace. Choose 5, 10, 15, or 20 minutes, or enter a custom duration. During meditation, My Workspace shows a countdown, a breathing prompt, and **Stop meditation**. A timer that finishes counts toward a separate meditation streak. You can run several sessions in one day and earn one streak day.
+
+Prayer reminders start off. To use them, open **Prayer**, turn on **Enable prayer**, and choose your city. The built-in schedule covers Cairo, Giza, Alexandria, Mansoura, and Aswan, using the Egyptian General Authority of Survey angles and standard Asr calculation. Times are calculated locally. Jarvis sends a Windows reminder 20 minutes before each prayer and plays the adhan at prayer time while Jarvis is running and the computer is awake. Use **Preview adhan** to check your audio output.
+
+Stop the adhan from My Workspace, the tray menu, or by voice. In the prayer log, choose **Prayed on time**, **Prayed later**, or **Didn’t pray**. Use the date control to update an earlier entry. The seven-day totals and Qur’an verses appear while prayer tracking is enabled. Switching it off silences the adhan, stops reminders, and hides the log. Meditation and prayer records are created on your PC in `.runtime\student.sqlite3`.
+
 ## Gmail and local data
 
 Open **Gmail** in My Workspace, enter your Google email address and a [Google app password](https://support.google.com/accounts/answer/185833), then click **Connect Gmail**. App passwords require 2-Step Verification. Jarvis uses Gmail IMAP for the unread count and stores the connection locally with Windows DPAPI. Use **Disconnect** to remove it. Google controls app-password availability for each account.
@@ -89,3 +109,5 @@ The dashboard listens on `127.0.0.1`. The microphone, speech processing, study a
 ## Credits and license
 
 Jarvis Student Assistant is a Windows companion to [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). The source code in this repository uses the [Apache License 2.0](LICENSE). Setup fetches models from [openWakeWord](https://github.com/dscripka/openWakeWord), [Piper Voices](https://huggingface.co/rhasspy/piper-voices), [Faster Whisper](https://huggingface.co/Systran/faster-whisper-base), and [Ollama’s Qwen 3.5 library](https://ollama.com/library/qwen3.5). Those projects and models have their own license terms.
+
+The included adhan is the original public recording by Adam-synagda, released under CC0 1.0. [Recording and license on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg).

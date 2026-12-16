@@ -754,13 +754,15 @@ class StudentPlan:
         return None
 
 
-def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=None, rain=None):
+def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=None, rain=None, routines=None):
     token = secrets.token_urlsafe(32)
     host = f"127.0.0.1:{port}"
     origin = "http://" + host
     assets = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
               "/ui.js": ("ui.js", "text/javascript"),
-              "/study-history.js": ("study-history.js", "text/javascript")}
+              "/study-history.js": ("study-history.js", "text/javascript"),
+              "/daily-routines.js": ("daily-routines.js", "text/javascript"),
+              "/daily-routines.css": ("daily-routines.css", "text/css")}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -859,6 +861,11 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 return self.send_video(request)
             if path == "/api/playlist" and rain:
                 return self.send_json(200, rain.snapshot())
+            if path == "/api/prayer" and routines:
+                try:
+                    return self.send_json(200, routines.prayer_day(parse_qs(request.query).get("day", [None])[0]))
+                except ValueError as error:
+                    return self.send_json(400, {"error": str(error)})
             if path in assets:
                 name, kind = assets[path]
                 return self.send_data(200, (WEB / name).read_bytes(), kind)
@@ -873,6 +880,7 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 return self.send_json(200, {**plan.snapshot(), "voice": assistant.dashboard_status,
                                             "token": token, "last_action_ms": assistant.last_action_ms,
                                             "gmail": gmail.status() if gmail else None,
+                                            "routines": routines.snapshot() if routines else None,
                                             "rain": rain.snapshot() if rain else None})
             self.send_json(404, {"error": "Page not found."})
 
@@ -933,6 +941,18 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 elif action == "focus_alarm_dismiss":
                     dismissed = assistant.focus_alarm.dismiss(data.get("deadline"))
                     message = "Focus alarm silenced." if dismissed else "That focus alarm has ended."
+                elif action == "meditation_start" and routines:
+                    message = routines.start_meditation(data.get("minutes"))
+                elif action == "meditation_stop" and routines:
+                    message = routines.stop_meditation(data.get("session"))
+                elif action == "prayer_settings" and routines:
+                    message = routines.set_prayer_settings(data.get("enabled"), data.get("city"))
+                elif action == "prayer_log" and routines:
+                    message = routines.log_prayer(data.get("day"), data.get("prayer"), data.get("status"))
+                elif action == "adhan_preview" and routines:
+                    message = routines.preview()
+                elif action == "adhan_stop" and routines:
+                    message = "Adhan stopped." if routines.adhan.stop() else "The adhan has ended."
                 elif action == "playlist_add" and rain:
                     message = rain.add_media()
                 elif action == "rain" and rain:

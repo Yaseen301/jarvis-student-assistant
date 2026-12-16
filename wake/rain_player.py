@@ -83,6 +83,7 @@ class RainPlayer:
         self.selected = None
         self.position = 0.0
         self.volume = 35
+        self.quiet_reasons = set()
         self.playing = False
         self.revision = 0
         self.audio_revision = None
@@ -243,6 +244,13 @@ class RainPlayer:
             self.condition.notify_all()
             return message
 
+    def quiet(self, reason, enabled):
+        with self.condition:
+            if enabled:
+                self.quiet_reasons.add(reason)
+            else:
+                self.quiet_reasons.discard(reason)
+
     def close(self):
         with self.condition:
             self.closed = True
@@ -356,7 +364,8 @@ class RainPlayer:
                     with self.condition:
                         if self.closed or self.revision != revision:
                             return False
-                        playing, volume = self.playing, self.volume
+                        playing = self.playing
+                        volume = 0 if self.quiet_reasons else self.volume
                     if not playing:
                         if output is not None:
                             output.abort()
