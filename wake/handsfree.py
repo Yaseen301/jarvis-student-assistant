@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import sqlite3
 import subprocess
 import threading
 import time
@@ -24,6 +25,7 @@ from floating_panel import FloatingPanel, WorkspacePresence
 from focus_alarm import FocusAlarm, alarm_stop_request
 from focus_cleanup import cleanup_request, run_cleanup
 from gmail_connection import CHECK_GMAIL, GmailConnection
+from rain_player import RainPlayer, rain_request
 from spotify_playback import open_and_resume, spotify_request
 from study_answers import MODEL, capture_window, question_mode, stream_answer
 from student_plan import (
@@ -38,21 +40,13 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = ROOT / ".runtime"
 MODELS = RUNTIME / "models" / "voice"
 WORKSPACE = RUNTIME / "workspace"
-RAIN_SOUND_URL = "https://youtu.be/mPZkdNFkNps"
-RAIN_COMMAND = re.compile(
-    r"(?:(?:please|can you|could you|would you) )*"
-    r"(?:(?:start|play|put on|turn on) (?:playing )?)?"
-    r"(?:(?:the|some|my) )?(?:rain(?:ing|['’]?s)?|reign|brain)"
-    r"(?:[- ]+(?:sounds?|songs?|audio|noise|video)){0,2}"
-    r"(?: (?:on you ?tube|in the background|for me|please|now))*"
-)
 NOTE_REQUEST = re.compile(r"^(?:take a note|make a note|write a note)[\s,:-]+(.+)$", re.I)
 CHAIN_JOIN = re.compile(
     r"[, ]*(?P<join>\band(?:[\s,]+then)?\b|\bthen\b|;)[\s,]*"
     r"(?=(?:(?:please|can you|could you|would you)[, ]+)*(?:"
     r"(?:open|launch|go|start|begin|set|stop|end|cancel|clear|close|quit|exit|shut|"
     r"add|create|make|edit|rename|remove|delete|complete|mark|track|log|record|"
-    r"check|read|show|play|put|turn|take|write|what|when|how|why|tell|deadline|explain|solve|calculate)\b|(?:open|launch|show)(?-i:[A-Z])))",
+    r"check|read|show|play|pause|resume|put|turn|take|write|what|when|how|why|tell|deadline|explain|solve|calculate)\b|(?:open|launch|show)(?-i:[A-Z])))",
     re.I,
 )
 QUOTED_TEXT = re.compile(r'"[^"]*"|“[^”]*”|(?<!\w)\'[^\']*\'(?!\w)')
@@ -93,19 +87,11 @@ def start_apps():
         return {}
 
 
-def rain_request(text):
-    return RAIN_COMMAND.fullmatch(normalized(text.replace(",", " "))) is not None
-
-
 def quick_action(text, directory=WORKSPACE):
     command = normalized(text)
     if spotify_request(text):
         logger.info("Spotify playback voice command recognized.")
         return open_and_resume(start_apps())
-    if rain_request(text):
-        os.startfile(RAIN_SOUND_URL)
-        logger.info("Rain sound video opened.")
-        return "Starting rain sounds."
     if command in {"what time is it", "tell me the time", "what is the time"}:
         return time.strftime("It is %I:%M %p.").replace("It is 0", "It is ")
     match = NOTE_REQUEST.fullmatch(text.strip())
@@ -189,6 +175,7 @@ class HandsFree:
         WORKSPACE.mkdir(parents=True, exist_ok=True)
         self.plan = StudentPlan(RUNTIME / "student.sqlite3")
         self.focus_alarm = FocusAlarm(self.plan)
+        self.rain = RainPlayer(RUNTIME / "rain")
         self.gmail = GmailConnection(RUNTIME / "gmail.dpapi")
         self.transcription = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-transcription")
         self.model_lock = threading.Lock()
@@ -296,7 +283,7 @@ class HandsFree:
                 "start a focus timer, stop the focus timer, "
                 "clear distractions, open my workspace and, start a timer, check my Gmail, log study time, "
                 "Spotify, open Spotify and play a song, resume Spotify, "
-                "start rain sound, play rain sounds, Open ChatGPT, open Instagram, "
+                "start rain sound, play rain sounds, pause rain sounds, Open ChatGPT, open Instagram, "
                 "college application deadline, open the college portal, "
                 "website, dot com, Notepad, Calculator, Chrome, Excel"
             )
@@ -379,6 +366,11 @@ class HandsFree:
         started = time.perf_counter()
         if cleanup_request(text):
             result = run_cleanup()
+        elif rain_command := rain_request(text):
+            try:
+                result = self.rain.control(rain_command)
+            except ValueError as error:
+                result = str(error)
         else:
             result = self.gmail.voice(normalized(text), URL) or self.plan.voice(text) or quick_action(text)
         if result is None and windows_actions.parse(text):
@@ -683,6 +675,19 @@ class HandsFree:
         finally:
             self.stop_ollama()
 
+    def remind_about_study(self):
+        while not self.stop.is_set():
+            try:
+                if self.icon.visible:
+                    streak = self.plan.claim_study_reminder()
+                    if streak:
+                        self.icon.notify(f"Log study time today to keep your {streak}-day streak.", "Jarvis study streak")
+            except OSError:
+                logger.warning("Could not show the study streak reminder.", exc_info=True)
+            except sqlite3.Error:
+                logger.warning("Could not check the study streak reminder.", exc_info=True)
+            self.stop.wait(30)
+
     def stop_ollama(self):
         if self.ollama is not None and self.ollama.poll() is None:
             try:
@@ -752,13 +757,14 @@ def main():
                 pystray.MenuItem("Quit Hey Jarvis", app.quit),
             ),
         )
-        dashboard = serve(app.plan, app, gmail=app.gmail, presence=app.workspace_presence)
+        dashboard = serve(app.plan, app, gmail=app.gmail, presence=app.workspace_presence, rain=app.rain)
         logger.info("My Workspace ready at %s", URL)
         worker = threading.Thread(target=app.listen, daemon=True)
         worker.start()
         threading.Thread(target=app.focus_alarm.run, args=(app.stop,),
                          name="jarvis-focus-alarm", daemon=True).start()
         threading.Thread(target=app.prepare, name="jarvis-model-preparation", daemon=True).start()
+        threading.Thread(target=app.remind_about_study, name="jarvis-study-reminder", daemon=True).start()
         try:
             try:
                 panel = FloatingPanel(app)
@@ -775,6 +781,7 @@ def main():
             dashboard.shutdown()
             dashboard.server_close()
             app.transcription.shutdown(wait=False, cancel_futures=True)
+            app.rain.close()
             app.stop_ollama()
     except Exception:
         logger.exception("Hands-free Jarvis could not start.")

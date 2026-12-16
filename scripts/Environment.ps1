@@ -1,6 +1,6 @@
 $jarvisRoot = Split-Path -Parent $PSScriptRoot
 $jarvisRuntime = Join-Path $jarvisRoot '.runtime'
-foreach ($name in @('tmp', 'workspace', 'downloads', 'cache', 'openjarvis', 'models\voice', 'models\ollama')) {
+foreach ($name in @('tmp', 'workspace', 'downloads', 'rain', 'cache', 'openjarvis', 'models\voice', 'models\ollama')) {
     New-Item -ItemType Directory -Path (Join-Path $jarvisRuntime $name) -Force | Out-Null
 }
 $env:TEMP = Join-Path $jarvisRuntime 'tmp'

@@ -12,9 +12,12 @@ import secrets
 import sqlite3
 import time
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from study_history import (
+    DEFAULT_REMINDER_TIME, calendar_totals, reminder_settings, streak_stats, weekly_progress, week_start,
+)
 from workspace_window import WORKSPACE_URL, open_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -359,35 +362,62 @@ class StudentPlan:
             colleges.sort(key=college_priority)
             settings = {row["key"]: row["value"] for row in db.execute("SELECT * FROM settings")}
             study = self.study_progress(db)
+            last_session = db.execute("SELECT COALESCE(MAX(id), 0) FROM study_sessions").fetchone()[0]
         return {"tasks": tasks, "colleges": colleges, "focus_end": settings.get("focus_end", 0),
                 "focus_minutes": settings.get("focus_minutes", 25),
-                "focus_alarm_end": settings.get("focus_alarm_end", 0), "study": study}
+                "focus_alarm_end": settings.get("focus_alarm_end", 0), "study": study,
+                "study_revision": [last_session, reminder_settings(settings)]}
 
-    @staticmethod
-    def study_progress(db):
+    study_progress = staticmethod(weekly_progress)
+
+    def study_archive(self, year=None, week=None):
         today = date.today()
-        monday = today - timedelta(days=today.weekday())
-        week_days = [monday + timedelta(days=index) for index in range(7)]
-        start = int(datetime.combine(monday, day_time.min).timestamp())
-        daily = {day.isoformat(): 0 for day in week_days}
-        rows = [dict(row) for row in db.execute(
-            "SELECT * FROM study_sessions WHERE ended_at >= ? ORDER BY ended_at DESC, id DESC", (start,)
-        )]
-        week = []
-        for row in rows:
-            day = date.fromtimestamp(row["ended_at"]).isoformat()
-            if day in daily:
-                daily[day] += row["seconds"]
-                week.append(row)
-        completed = db.execute(
-            "SELECT COUNT(*) FROM tasks WHERE category='Study' AND done=1 AND completed_at >= ?", (start,)
-        ).fetchone()[0]
-        recent = [dict(row) for row in db.execute(
-            "SELECT * FROM study_sessions ORDER BY ended_at DESC, id DESC LIMIT 5"
-        )]
-        return {"seconds": sum(daily.values()), "sessions": len(week), "study_tasks": completed,
-                "daily": [{"day": day, "seconds": seconds} for day, seconds in daily.items()],
-                "recent": recent}
+        try:
+            year = int(year) if year is not None else today.year
+            monday = week_start(date.fromisoformat(week)) if week else week_start(today)
+            if not 1970 <= year <= today.year or monday.year < 1970 or monday > today:
+                raise ValueError()
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Choose a valid study year and week.") from None
+
+        self.finish_due_focus()
+        with closing(self.connect()) as db:
+            totals = calendar_totals(db, today)
+            settings = dict(db.execute("SELECT key, value FROM settings"))
+            weekly = weekly_progress(db, monday)
+        return {"today": today.isoformat(), "current_week": week_start(today).isoformat(),
+                "year": year, "years": sorted({today.year, year, *(day.year for day in totals)}, reverse=True),
+                "days": {day.isoformat(): seconds for day, seconds in totals.items() if day.year == year},
+                "weekly": weekly, "streak": streak_stats(totals, today), "reminder": reminder_settings(settings)}
+
+    def set_study_reminder(self, enabled, hour_minute):
+        if type(enabled) is not bool or not isinstance(hour_minute, str) or not re.fullmatch(
+            r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", hour_minute
+        ):
+            raise ValueError("Choose a valid reminder time.")
+        hour, minute = map(int, hour_minute.split(":"))
+        with closing(self.connect()) as db, db:
+            db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                           (("study_reminder_enabled", int(enabled)), ("study_reminder_minutes", hour * 60 + minute)))
+
+    def claim_study_reminder(self, now=None):
+        now = now or datetime.now()
+        today = now.date()
+        self.finish_due_focus()
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            settings = dict(db.execute("SELECT key, value FROM settings"))
+            if (not settings.get("study_reminder_enabled", 1)
+                    or now.hour * 60 + now.minute < settings.get("study_reminder_minutes", DEFAULT_REMINDER_TIME)
+                    or settings.get("study_reminder_sent") == today.toordinal()
+                    or (settings.get("focus_started", 0) and settings.get("focus_end", 0) > now.timestamp())):
+                return 0
+            totals = calendar_totals(db, today)
+            streak = streak_stats(totals, today)
+            if streak["studied_today"] or not streak["current"]:
+                return 0
+            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('study_reminder_sent',?)", (today.toordinal(),))
+            return streak["current"]
 
     def log_study(self, minutes, subject=""):
         if type(minutes) is not int or not 1 <= minutes <= 720:
@@ -723,12 +753,13 @@ class StudentPlan:
         return None
 
 
-def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=None):
+def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=None, rain=None):
     token = secrets.token_urlsafe(32)
     host = f"127.0.0.1:{port}"
     origin = "http://" + host
     assets = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
-              "/ui.js": ("ui.js", "text/javascript")}
+              "/ui.js": ("ui.js", "text/javascript"),
+              "/study-history.js": ("study-history.js", "text/javascript")}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -755,14 +786,23 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
         def do_GET(self):
             if not self.permitted():
                 return self.send_json(403, {"error": "Use the local dashboard address."})
-            path = urlsplit(self.path).path
+            request = urlsplit(self.path)
+            path = request.path
             if path in assets:
                 name, kind = assets[path]
                 return self.send_data(200, (WEB / name).read_bytes(), kind)
+            if path == "/api/study":
+                query = parse_qs(request.query)
+                try:
+                    return self.send_json(200, plan.study_archive(query.get("year", [None])[0],
+                                                                  query.get("week", [None])[0]))
+                except ValueError as error:
+                    return self.send_json(400, {"error": str(error)})
             if path == "/api/state":
                 return self.send_json(200, {**plan.snapshot(), "voice": assistant.dashboard_status,
                                             "token": token, "last_action_ms": assistant.last_action_ms,
-                                            "gmail": gmail.status() if gmail else None})
+                                            "gmail": gmail.status() if gmail else None,
+                                            "rain": rain.snapshot() if rain else None})
             self.send_json(404, {"error": "Page not found."})
 
         def do_POST(self):
@@ -808,6 +848,9 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                     message = "Task removed."
                 elif action in {"task_toggle", "task_delete", "college_delete"}:
                     plan.change(action, data.get("id"))
+                elif action == "study_reminder":
+                    plan.set_study_reminder(data.get("enabled"), data.get("time"))
+                    message = "Study reminder saved."
                 elif action == "study_log":
                     plan.log_study(data.get("minutes"), data.get("subject", ""))
                     message = "Study session logged."
@@ -819,6 +862,9 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 elif action == "focus_alarm_dismiss":
                     dismissed = assistant.focus_alarm.dismiss(data.get("deadline"))
                     message = "Focus alarm silenced." if dismissed else "That focus alarm has ended."
+                elif action == "rain" and rain:
+                    message = rain.control(data.get("command"), track=data.get("track"),
+                                           position=data.get("position"), volume=data.get("volume"))
                 elif action == "toggle_voice":
                     assistant.toggle_pause(assistant.icon, None)
                     message = "Microphone paused." if assistant.paused.is_set() else "Voice listening resumed."

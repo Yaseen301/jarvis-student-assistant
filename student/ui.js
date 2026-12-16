@@ -4,7 +4,7 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const ui = {data:{tasks:[], colleges:[], focus_end:0, focus_alarm_end:0, focus_minutes:25, voice:'connecting'},
   view:'overview', filter:'open', minutes:25, editor:null, busy:false, offline:true};
 const presence = {tab:crypto.randomUUID(), sequence:0};
-const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', gmail:'Gmail'};
+const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', rain:'Rain sounds', gmail:'Gmail'};
 
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -270,18 +270,19 @@ function renderClock() {
   });
 }
 function shortDuration(seconds) {
+  if (seconds > 0 && seconds < 60) return '<1m';
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return minutes + 'm';
   return Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + minutes % 60 + 'm' : '');
 }
-function renderStudy() {
-  const progress = ui.data.study;
+function renderStudy(progress = ui.data.study) {
   if (!progress) return;
   $('study-time').textContent = shortDuration(progress.seconds);
   $('study-sessions').textContent = progress.sessions;
   $('study-tasks').textContent = progress.study_tasks;
   const days = progress.daily;
-  $('study-week').textContent = 'This week · ' + prettyDate(days[0].day) + ' – ' + prettyDate(days.at(-1).day);
+  $('study-week').textContent = (progress.week === ui.data.study?.week ? 'This week · ' : '')
+    + prettyDate(days[0].day) + ' – ' + prettyDate(days.at(-1).day);
   const max = Math.max(1800, ...days.map((item) => item.seconds));
   const weekday = new Intl.DateTimeFormat(undefined, {weekday:'short'});
   const columns = days.map((item) => {
@@ -300,7 +301,8 @@ function renderStudy() {
   const rows = progress.recent.map((session) => {
     const row = element('div', 'row study-session');
     const caption = element('div', 'item');
-    const day = new Date(session.ended_at * 1000).toLocaleDateString(undefined, {month:'short', day:'numeric'});
+    const day = session.day ? prettyDate(session.day)
+      : new Date(session.ended_at * 1000).toLocaleDateString(undefined, {month:'short', day:'numeric'});
     caption.append(element('strong', '', session.subject), element('small', '', day));
     row.append(caption, element('span', 'tag', shortDuration(session.seconds)));
     return row;
@@ -320,12 +322,13 @@ function setView(view) {
     else button.removeAttribute('aria-current');
   });
   all('[data-panel]').forEach((panel) => {
-    const progressView = view === 'focus' && panel.dataset.panel === 'progress';
-    panel.hidden = panel.dataset.panel === 'gmail' ? view !== 'gmail' :
+    const progressView = view === 'focus' && ['progress','calendar'].includes(panel.dataset.panel);
+    panel.hidden = ['gmail','rain'].includes(panel.dataset.panel) ? panel.dataset.panel !== view :
       view !== 'overview' && panel.dataset.panel !== view && !progressView;
   });
   all('.card > [data-view]').forEach((button) => { button.hidden = view !== 'overview'; });
   renderRecords();
+  renderRain();
 }
 const fields = {
   task:[['title','Task','text',160,true], ['category','Category',['Study','General','College']],
@@ -433,17 +436,20 @@ async function refresh() {
     const first = !ui.data.token;
     if (first || data.focus_end !== ui.data.focus_end) ui.minutes = data.focus_minutes;
     const changed = first || JSON.stringify([data.tasks,data.colleges]) !== JSON.stringify([ui.data.tasks,ui.data.colleges]);
-    const studyChanged = first || JSON.stringify(data.study) !== JSON.stringify(ui.data.study);
+    const studyChanged = first || JSON.stringify([data.study,data.study_revision]) !==
+      JSON.stringify([ui.data.study,ui.data.study_revision]);
     const reconnected = data.token !== ui.data.token;
     ui.data = data;
+    rainUi.sampleAt = performance.now();
     ui.offline = false;
     if (reconnected) reportPresence();
     if (changed) renderRecords();
-    if (studyChanged) renderStudy();
+    if (studyChanged) updateStudyHistory();
     renderGmail();
   } catch { ui.offline = true; }
   renderStatus();
   renderClock();
+  renderRain();
 }
 async function send(payload) {
   if (!ui.data.token) throw new Error('The local dashboard is connecting. Try again in a moment.');
@@ -473,6 +479,99 @@ async function perform(payload) {
   catch (error) { flash(error.message,true); }
   finally { ui.busy = false; }
 }
+const rainUi = {sampleAt:0, tracksKey:'', busy:false, scrubbing:false};
+
+function rainTime(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total/3600);
+  const minutes = Math.floor(total/60) % 60;
+  const remainder = String(total % 60).padStart(2,'0');
+  return hours ? hours + ':' + String(minutes).padStart(2,'0') + ':' + remainder : minutes + ':' + remainder;
+}
+
+function renderRainTimeline() {
+  if (ui.view !== 'rain') return;
+  const rain = ui.data.rain;
+  const track = rain?.tracks.find((item) => item.id === rain.selected);
+  const seek = $('rain-seek');
+  const duration = track?.duration || 0;
+  const extra = rain?.playing && !ui.offline ? (performance.now() - rainUi.sampleAt)/1000 : 0;
+  seek.max = String(duration || 1);
+  if (!rainUi.scrubbing) seek.value = String(Math.min(duration, (rain?.position || 0) + extra));
+  $('rain-elapsed').textContent = rainTime(Number(seek.value));
+  $('rain-total').textContent = rainTime(duration);
+  seek.setAttribute('aria-valuetext', rainTime(Number(seek.value)));
+}
+
+function renderRain() {
+  const rain = ui.data.rain;
+  const tracks = rain?.tracks || [];
+  const selected = tracks.find((track) => track.id === rain.selected);
+  const playing = Boolean(rain?.playing);
+  const disabled = !selected || ui.offline || rainUi.busy;
+  const trackKey = JSON.stringify(tracks);
+  if (trackKey !== rainUi.tracksKey) {
+    rainUi.tracksKey = trackKey;
+    $('rain-list').replaceChildren(...tracks.map((track) => {
+      const item = element('li');
+      const button = element('button','rain-track');
+      const symbol = element('span','','▶');
+      symbol.setAttribute('aria-hidden','true');
+      button.type = 'button';
+      button.dataset.track = track.id;
+      button.append(symbol, element('span','',track.title),
+        element('span','rain-track-duration',rainTime(track.duration)));
+      button.onclick = () => {
+        const state = ui.data.rain;
+        return rainAction(state.selected === track.id && state.playing ? 'pause' : 'play',{track:track.id});
+      };
+      item.append(button);
+      return item;
+    }));
+  }
+  for (const row of all('.rain-track')) {
+    const current = row.dataset.track === rain?.selected;
+    row.setAttribute('aria-current', String(current));
+    row.firstElementChild.textContent = current && playing ? 'Ⅱ' : '▶';
+    row.disabled = disabled;
+  }
+  $('rain-current').textContent = selected?.title || 'Rain playlist';
+  $('rain-status').textContent = ui.offline ? 'Jarvis disconnected' : !rain?.ready ? 'Loading playlist'
+    : !selected ? 'No tracks in the local playlist'
+    : rain.error || (playing ? 'Playing' : rain.position > 0 ? 'Paused' : 'Ready');
+  $('rain-play').disabled = disabled;
+  $('rain-seek').disabled = disabled;
+  $('rain-volume').disabled = disabled;
+  $('rain-play-label').textContent = playing ? 'Pause' : 'Play';
+  $('rain-play-symbol').textContent = playing ? 'Ⅱ' : '▶';
+  if (document.activeElement !== $('rain-volume')) $('rain-volume').value = rain?.volume ?? 35;
+  renderRainTimeline();
+}
+
+async function rainAction(command, details = {}) {
+  if (rainUi.busy) return;
+  rainUi.busy = true;
+  renderRain();
+  try {
+    await send({action:'rain',command,...details});
+    flash('',false,$('rain-feedback'));
+  } catch (error) {
+    flash(error.message,true,$('rain-feedback'));
+  } finally {
+    rainUi.busy = false;
+    rainUi.scrubbing = false;
+    renderRain();
+  }
+}
+
+$('rain-play').onclick = () => rainAction(ui.data.rain?.playing ? 'pause' : 'play');
+$('rain-seek').oninput = () => {
+  rainUi.scrubbing = true;
+  renderRainTimeline();
+};
+$('rain-seek').onchange = (event) => rainAction('seek',{position:Number(event.target.value)});
+$('rain-volume').onchange = (event) => rainAction('volume',{volume:Number(event.target.value)});
+
 async function manageGmail(payload, button) {
   button.disabled = true;
   const feedback = $('gmail-feedback');
@@ -557,7 +656,9 @@ document.addEventListener('keydown',(event) => {
   }
 });
 renderLocalClock();
-setView(window.location.hash === '#gmail' ? 'gmail' : 'overview');
+const initialView = window.location.hash.slice(1);
+setView(['gmail','rain','focus'].includes(initialView) ? initialView : 'overview');
+bindStudyHistory();
 document.addEventListener('visibilitychange', () => reportPresence());
 window.addEventListener('pageshow', () => reportPresence());
 window.addEventListener('pagehide', () => reportPresence(false));
@@ -565,5 +666,6 @@ refresh();
 setInterval(() => { if (document.visibilityState === 'visible') reportPresence(true); },2000);
 setInterval(() => { if (!ui.busy) refresh(); },3000);
 setInterval(renderClock,450);
+setInterval(renderRainTimeline,450);
 setInterval(renderLocalClock,250);
 setInterval(renderApplicationClocks,1000);
