@@ -117,17 +117,19 @@ function renderPrayerAlert(prayer) {
   const upcoming = prayer?.enabled && prayer.next && prayer.next.at - now <= 1200 && prayer.next.at > now ? prayer.next : null;
   const notice = prayer?.notice;
   const audio = prayer?.audio;
-  const key = JSON.stringify([notice,audio,upcoming,routinesUi.busy]);
+  const listening = ui.data.voice === 'listening for Hey Jarvis';
+  const key = JSON.stringify([notice,audio,upcoming,routinesUi.busy,listening]);
   if (key === routinesUi.alertKey) return;
   routinesUi.alertKey = key;
   $('prayer-alert').hidden = !prayer?.enabled || !(notice || audio || upcoming);
   if ($('prayer-alert').hidden) return;
   const buttons = [];
   const log = () => { setView('prayer'); loadPrayerDay(notice?.day || prayer.today); };
+  const voiceHint = listening ? 'Say “Stop” to silence the adhan.' : 'The adhan is playing.';
   if (audio) buttons.push(routineButton('Stop adhan',() => routineAction({action:'adhan_stop'},'feedback')));
   if (notice) {
     $('prayer-alert-title').textContent = notice.prayer + ' prayer';
-    $('prayer-alert-detail').textContent = audio ? 'The adhan is playing.' : 'Log your prayer when you’re ready.';
+    $('prayer-alert-detail').textContent = audio ? voiceHint : 'Log your prayer when you’re ready.';
     if (!audio) {
       for (const [label,status] of [['Prayed','prayed'],['Didn’t pray','missed']]) {
         buttons.push(routineButton(label,() => routineAction({action:'prayer_log',day:notice.day,
@@ -137,7 +139,7 @@ function renderPrayerAlert(prayer) {
     buttons.push(routineButton('Open prayer log',log));
   } else if (audio) {
     $('prayer-alert-title').textContent = 'Adhan preview';
-    $('prayer-alert-detail').textContent = '';
+    $('prayer-alert-detail').textContent = voiceHint;
   } else {
     $('prayer-alert-title').textContent = upcoming.name + ' is coming up';
     $('prayer-alert-detail').textContent = 'Prayer at ' + prayerTime(upcoming.at,prayer.zone) + '.';

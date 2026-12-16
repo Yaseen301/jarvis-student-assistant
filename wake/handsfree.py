@@ -26,6 +26,7 @@ from floating_panel import FloatingPanel, WorkspacePresence
 from focus_alarm import FocusAlarm, alarm_stop_request
 from focus_cleanup import cleanup_request, run_cleanup
 from gmail_connection import CHECK_GMAIL, GmailConnection
+from notebook import Notebook
 from rain_player import RainPlayer, rain_request, video_request
 from spotify_playback import open_and_resume, spotify_request
 from study_answers import MODEL, capture_window, question_mode, stream_answer
@@ -57,6 +58,7 @@ QUOTED_TEXT = re.compile(r'"[^"]*"|“[^”]*”|(?<!\w)\'[^\']*\'(?!\w)')
 RATE = 16000
 BLOCK = 1280
 WAKE_SCORE = 0.5
+ADHAN_STOP_MIN_LOGPROB = -0.85
 COMMAND_CONFIRMATIONS = {"yes", "yes please", "yes sir", "correct", "that's right", "that is right", "go ahead"}
 WAKE_PREFIX = re.compile(r"^\s*(?:hey[\s,]+)?(?:jarvis|jarvice|jervis)\b[\s,.:;!?-]*", re.I)
 logger = logging.getLogger("hey-jarvis")
@@ -179,12 +181,15 @@ class HandsFree:
         self.last_action_ms = None
         WORKSPACE.mkdir(parents=True, exist_ok=True)
         self.plan = StudentPlan(RUNTIME / "student.sqlite3")
+        self.notebook = Notebook(self.plan)
         self.focus_alarm = FocusAlarm(self.plan)
         self.rain = RainPlayer(RUNTIME / "rain")
         self.routines = DailyRoutines(self.plan, self.rain, ROOT / "assets" / "default-adhan.ogg")
         self.gmail = GmailConnection(RUNTIME / "gmail.dpapi")
         self.transcription = ThreadPoolExecutor(max_workers=1, thread_name_prefix="voice-transcription")
         self.model_lock = threading.Lock()
+        self.speech_lock = threading.Lock()
+        self.playback_lock = threading.Lock()
 
 
     def initialize_audio(self):
@@ -217,9 +222,16 @@ class HandsFree:
             self.icon.title = "Hey Jarvis · " + text
         logger.info(text)
 
+    def voice_alert(self):
+        playback = self.routines.adhan.playback_token()
+        if playback is not None:
+            return ("adhan", playback)
+        deadline = self.focus_alarm.ringing
+        return ("focus", deadline) if deadline else None
+
     def feed(self, frames, _count, _time, _status):
         try:
-            alarm = self.focus_alarm.ringing
+            alarm = self.voice_alert()
             audio = frames[:, 0].copy()
             if alarm:
                 self.alarm_frames.put_nowait((alarm, audio))
@@ -235,8 +247,8 @@ class HandsFree:
             except queue.Empty:
                 break
 
-    def frame(self, deadline=None, *, alarm=0):
-        while not (self.stop.is_set() or self.paused.is_set()) and self.focus_alarm.ringing == alarm:
+    def frame(self, deadline=None, *, alarm=None):
+        while not (self.stop.is_set() or self.paused.is_set()) and self.voice_alert() == alarm:
             if deadline is not None and time.monotonic() >= deadline:
                 break
             try:
@@ -249,7 +261,7 @@ class HandsFree:
                 pass
         return None
 
-    def capture(self, initial=(), *, followup=False, wait=5, silence_blocks=None, alarm=0, max_seconds=8):
+    def capture(self, initial=(), *, followup=False, wait=5, silence_blocks=None, alarm=None, max_seconds=8):
         if silence_blocks is None:
             silence_blocks = 6 if followup else 4
         frames = list(initial)
@@ -275,11 +287,11 @@ class HandsFree:
             if silence >= silence_blocks:
                 break
         if (not started or not frames or self.paused.is_set() or self.stop.is_set()
-                or self.focus_alarm.ringing != alarm):
+                or self.voice_alert() != alarm):
             return None
         return np.concatenate(frames)
 
-    def transcribe(self, audio, *, dictating=False, hotwords=None):
+    def transcribe(self, audio, *, dictating=False, hotwords=None, min_logprob=None):
         if audio is None or self.paused.is_set() or self.stop.is_set():
             return ""
         samples = audio.astype(np.float32) / 32768
@@ -300,22 +312,39 @@ class HandsFree:
             condition_on_previous_text=False,
             hotwords=hotwords,
         )
-        return " ".join(segment.text.strip() for segment in segments).strip()
+        words = []
+        for segment in segments:
+            if min_logprob is not None and segment.avg_logprob < min_logprob:
+                return ""
+            words.append(segment.text.strip())
+        return " ".join(words).strip()
 
     @functools.lru_cache(maxsize=12)
     def render(self, text):
-        parts = list(self.voice.synthesize(text))
+        with self.speech_lock:
+            parts = list(self.voice.synthesize(text))
         return np.concatenate([part.audio_int16_array for part in parts]), parts[0].sample_rate
 
-    def play(self, audio):
-        if self.stop.is_set() or self.paused.is_set():
-            return
-        sd.play(*audio, blocking=True)
+    def play(self, audio, *, automatic=False):
+        with self.playback_lock:
+            if self.stop.is_set() or (self.paused.is_set() and not automatic):
+                return
+            sd.play(*audio, blocking=True)
         self.clear()
 
     def speak(self, text):
         if text:
             self.play(self.render(text[:480]))
+
+    def speak_meditation(self, text):
+        if self.stop.is_set() or not hasattr(self, "voice"):
+            return False
+        try:
+            self.play(self.render(text), automatic=True)
+            return True
+        except (OSError, RuntimeError, ValueError, sd.PortAudioError):
+            logger.warning("Could not speak the meditation completion message.", exc_info=True)
+            return False
 
     def approve(self, prompt):
         try:
@@ -636,21 +665,42 @@ class HandsFree:
             self.speak("I could not complete that request.")
 
     def listen_for_alarm_stop(self):
+        previous_alarm = None
+        tail = None
         while not self.stop.is_set():
-            deadline = self.focus_alarm.ringing
-            if not deadline or self.paused.is_set():
+            alarm = self.voice_alert()
+            if alarm != previous_alarm or self.paused.is_set():
+                previous_alarm, tail = alarm, None
+            if not alarm or self.paused.is_set():
                 self.stop.wait(0.12)
                 continue
+            kind, playback = alarm
             try:
-                audio = self.capture(followup=True, wait=3, silence_blocks=5, alarm=deadline, max_seconds=2.4)
+                audio = self.capture(followup=True, wait=3, silence_blocks=5, alarm=alarm,
+                                     max_seconds=1.6 if kind == "adhan" else 2.4)
                 if audio is None:
+                    tail = None
                     continue
-                heard = self.transcribe(audio, hotwords="Stop. Stop the alarm.")
-                if alarm_stop_request(inline_command(heard) or heard):
-                    if self.focus_alarm.dismiss(deadline):
-                        logger.info("Focus alarm stopped by voice.")
+                if kind == "adhan":
+                    # Overlap short windows so the recitation cannot split a spoken Stop at a window boundary.
+                    samples = np.concatenate((tail, audio)) if tail is not None else audio
+                    tail = audio[-5 * BLOCK:]
+                    heard = self.transcribe(samples, hotwords="Stop. Stop the adhan.",
+                                            min_logprob=ADHAN_STOP_MIN_LOGPROB)
+                else:
+                    heard = self.transcribe(audio, hotwords="Stop. Stop the alarm.")
+                if self.paused.is_set() or self.stop.is_set() or self.voice_alert() != alarm:
+                    continue
+                command = inline_command(heard) or heard
+                if kind == "adhan":
+                    words = normalized(command.replace(",", " ")).removeprefix("please ").removesuffix(" please")
+                    requested = words in ADHAN_STOP or words in {"stop", "stop it"}
+                    if requested and self.routines.adhan.stop(playback=playback):
+                        logger.info("Adhan stopped by voice.")
+                elif alarm_stop_request(command) and self.focus_alarm.dismiss(playback):
+                    logger.info("Focus alarm stopped by voice.")
             except Exception:
-                logger.warning("Could not listen for focus alarm dismissal.", exc_info=True)
+                logger.warning("Could not listen for alert dismissal.", exc_info=True)
                 self.stop.wait(0.5)
 
     def listen(self):
@@ -672,11 +722,11 @@ class HandsFree:
                     self.status("listening for Hey Jarvis")
                     while not self.stop.is_set() and not self.paused.is_set():
                         audio = self.frame()
-                        if self.focus_alarm.ringing:
+                        if self.voice_alert():
                             self.clear()
                             self.detector.reset()
                             recent.clear()
-                            while self.focus_alarm.ringing and not self.paused.is_set() and not self.stop.wait(0.1):
+                            while self.voice_alert() and not self.paused.is_set() and not self.stop.wait(0.1):
                                 pass
                             continue
                         if audio is None:
@@ -781,7 +831,7 @@ def main():
             ),
         )
         dashboard = serve(app.plan, app, gmail=app.gmail, presence=app.workspace_presence,
-                          rain=app.rain, routines=app.routines)
+                          rain=app.rain, routines=app.routines, notebook=app.notebook)
         logger.info("My Workspace ready at %s", URL)
         worker = threading.Thread(target=app.listen, daemon=True)
         worker.start()
@@ -789,7 +839,7 @@ def main():
                          name="jarvis-focus-alarm", daemon=True).start()
         threading.Thread(target=app.prepare, name="jarvis-model-preparation", daemon=True).start()
         threading.Thread(target=app.remind_about_study, name="jarvis-study-reminder", daemon=True).start()
-        routine_worker = threading.Thread(target=app.routines.run, args=(app.stop, app.icon.notify),
+        routine_worker = threading.Thread(target=app.routines.run, args=(app.stop, app.icon.notify, app.speak_meditation),
                                           name="jarvis-daily-routines", daemon=True)
         routine_worker.start()
         try:

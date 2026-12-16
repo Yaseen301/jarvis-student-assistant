@@ -3,6 +3,7 @@
 from contextlib import closing
 from datetime import date, datetime, timedelta
 import logging
+from random import choice
 import sqlite3
 from threading import Event, Lock, Thread
 import time
@@ -20,6 +21,14 @@ logger = logging.getLogger("hey-jarvis")
 PRAYER_STATUSES = ("prayed", "later", "missed")
 REMINDER_MINUTES = 20
 ALERT_WINDOW = 90
+MEDITATION_FINISH_LINES = (
+    "Meditation complete. Pick one task and give it your first five minutes.",
+    "Your quiet time is done. Bring that same attention to the first thing on your list.",
+    "You made room to think. Open the task that matters most and take the first step.",
+    "Meditation is done. Start with one page, one problem, or one sentence.",
+    "Session complete. Carry that steady breath into five minutes of real work.",
+    "Your timer is done. You don’t need the whole plan yet. Choose one task and begin.",
+)
 
 
 class Adhan:
@@ -34,6 +43,10 @@ class Adhan:
         with self.lock:
             return self.key
 
+    def playback_token(self):
+        with self.lock:
+            return self.cancel
+
     def start(self, key):
         if not self.path.is_file():
             raise ValueError("The adhan recording is unavailable.")
@@ -46,9 +59,10 @@ class Adhan:
             self.rain.quiet("adhan", True)
             Thread(target=self.play, args=(signal,), name="jarvis-adhan", daemon=True).start()
 
-    def stop(self, key=None):
+    def stop(self, key=None, *, playback=None):
         with self.lock:
-            if self.cancel is None or (key is not None and key != self.key):
+            if (self.cancel is None or (key is not None and key != self.key)
+                    or (playback is not None and playback is not self.cancel)):
                 return False
             self.cancel.set()
             self.cancel = None
@@ -83,6 +97,7 @@ class DailyRoutines:
         self.prayer_lock = Lock()
         self.meditation_lock = Lock()
         self.chime = alarm_tone()
+        self.last_meditation_line = None
         with closing(plan.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS meditation_sessions (
@@ -252,7 +267,18 @@ class DailyRoutines:
                     else:
                         notify(f"{name} begins in {REMINDER_MINUTES} minutes.", "Jarvis prayer reminder")
 
-    def run(self, stop, notify):
+    def announce_meditation(self, speak):
+        line = choice(tuple(line for line in MEDITATION_FINISH_LINES if line != self.last_meditation_line))
+        self.last_meditation_line = line
+        self.rain.quiet("meditation-announcement", True)
+        try:
+            if speak is None or not speak(line):
+                winsound.PlaySound(self.chime, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+        finally:
+            self.rain.quiet("meditation-announcement", False)
+
+    def run(self, stop, notify, speak_meditation=None):
+        announcement_pending = False
         try:
             while not stop.is_set():
                 now = int(time.time())
@@ -262,8 +288,11 @@ class DailyRoutines:
                         completed = self.finish_meditation(db, now) if running and running[0] <= now else None
                         self.rain.quiet("meditation", bool(running and not completed))
                     self.dispatch_prayers(now, notify)
-                    if completed and now - completed[0] < 10 and self.adhan.current() is None:
-                        winsound.PlaySound(self.chime, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                    if completed and now - completed[0] < 10:
+                        announcement_pending = True
+                    if announcement_pending and not (running and not completed) and self.adhan.current() is None:
+                        announcement_pending = False
+                        self.announce_meditation(speak_meditation)
                 except (sqlite3.Error, OSError, RuntimeError):
                     logger.warning("Could not check Jarvis meditation or prayer reminders.", exc_info=True)
                 stop.wait(1)

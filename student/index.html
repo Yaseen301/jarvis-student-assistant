@@ -8,8 +8,10 @@
   <title>JARVIS · My Workspace</title>
   <link rel="stylesheet" href="/ui.css">
   <link rel="stylesheet" href="/daily-routines.css">
+  <link rel="stylesheet" href="/notebook.css">
   <script src="/study-history.js" defer></script>
   <script src="/daily-routines.js" defer></script>
+  <script src="/notebook.js" defer></script>
   <script src="/ui.js" defer></script>
 </head>
 <body>
@@ -236,6 +238,42 @@
       </section>
     </div>
   </main>
+  <button type="button" id="notebook-open" class="notebook-launcher" aria-label="Open notebook"
+    title="Open notebook. Drag to move." aria-haspopup="dialog" aria-controls="notebook"
+    aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home" hidden>
+    <span class="notebook-icon" aria-hidden="true"></span>
+  </button>
+  <dialog class="notebook-dialog" id="notebook" aria-labelledby="notebook-heading">
+    <header class="notebook-header">
+      <div><h2 id="notebook-heading">Notebook</h2><p id="notebook-page-date"></p></div>
+      <button type="button" class="button subtle icon-button" id="notebook-close" aria-label="Close notebook">×</button>
+    </header>
+    <form id="notebook-form" class="notebook-page">
+      <textarea id="notebook-text" maxlength="4000" aria-label="Journal entry"
+        placeholder="What’s on your mind? Write down what needs doing, or check in with what you finished and what still needs time."></textarea>
+      <div class="notebook-actions">
+        <span id="notebook-count" aria-live="off"></span>
+        <div class="routine-actions">
+          <button type="submit" class="button subtle" id="notebook-save-note" value="note" disabled>Save only</button>
+          <button type="submit" class="button primary" id="notebook-save-tasks" value="tasks" disabled>Save &amp; update tasks</button>
+          <button type="button" class="button primary" id="notebook-new" hidden>New entry</button>
+        </div>
+      </div>
+    </form>
+    <p id="notebook-status" class="feedback" role="status" hidden></p>
+    <section class="notebook-response" id="notebook-response" aria-labelledby="notebook-jarvis" hidden>
+      <h3 id="notebook-jarvis">Jarvis</h3>
+      <p id="notebook-reply"></p>
+      <ul id="notebook-changes"></ul>
+      <p id="notebook-unmatched" class="routine-muted" hidden></p>
+      <button type="button" class="button subtle" id="notebook-view-tasks" hidden>View tasks</button>
+    </section>
+    <details class="notebook-history" id="notebook-history">
+      <summary>Previous entries</summary>
+      <div id="notebook-history-list"></div>
+      <button type="button" class="button subtle" id="notebook-more" hidden>Show older entries</button>
+    </details>
+  </dialog>
   <dialog class="meditation-session" id="meditation-session" aria-label="Meditation timer">
     <div class="meditation-center">
       <time id="meditation-clock" role="timer" aria-label="Time remaining">00:00</time>

@@ -482,16 +482,19 @@ class StudentPlan:
         return date.fromisoformat(due).isoformat() if due else ""
 
     def save_task(self, data):
+        with closing(self.connect()) as db, db:
+            return self.write_task(db, data)
+
+    def write_task(self, db, data):
         title = self.as_text(data, "title", 160, required=True)
         category, priority = data.get("category", "General"), data.get("priority", "Normal")
         if category not in CATEGORIES or priority not in PRIORITIES:
             raise ValueError("Pick a valid category and priority.")
         values = (title, category, self.due_date(data), priority)
-        with closing(self.connect()) as db, db:
-            if data.get("id") is None:
-                cursor = db.execute("INSERT INTO tasks(title,category,due,priority) VALUES(?,?,?,?)", values)
-                return cursor.lastrowid
-            db.execute("UPDATE tasks SET title=?,category=?,due=?,priority=? WHERE id=?", (*values, int(data["id"])))
+        if data.get("id") is None:
+            cursor = db.execute("INSERT INTO tasks(title,category,due,priority) VALUES(?,?,?,?)", values)
+            return cursor.lastrowid
+        db.execute("UPDATE tasks SET title=?,category=?,due=?,priority=? WHERE id=?", (*values, int(data["id"])))
 
     def find_task(self, title):
         key = " ".join(title.casefold().split())
@@ -754,7 +757,7 @@ class StudentPlan:
         return None
 
 
-def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=None, rain=None, routines=None):
+def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=None, rain=None, routines=None, notebook=None):
     token = secrets.token_urlsafe(32)
     host = f"127.0.0.1:{port}"
     origin = "http://" + host
@@ -762,7 +765,9 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
               "/ui.js": ("ui.js", "text/javascript"),
               "/study-history.js": ("study-history.js", "text/javascript"),
               "/daily-routines.js": ("daily-routines.js", "text/javascript"),
-              "/daily-routines.css": ("daily-routines.css", "text/css")}
+              "/daily-routines.css": ("daily-routines.css", "text/css"),
+              "/notebook.js": ("notebook.js", "text/javascript"),
+              "/notebook.css": ("notebook.css", "text/css")}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -861,6 +866,13 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 return self.send_video(request)
             if path == "/api/playlist" and rain:
                 return self.send_json(200, rain.snapshot())
+            if path == "/api/notebook" and notebook:
+                if not secrets.compare_digest(self.headers.get("X-Jarvis-Token", ""), token):
+                    return self.send_json(403, {"error": "Reload My Workspace to open your notebook."})
+                try:
+                    return self.send_json(200, notebook.history(parse_qs(request.query).get("before", [None])[0]))
+                except ValueError as error:
+                    return self.send_json(400, {"error": str(error)})
             if path == "/api/prayer" and routines:
                 try:
                     return self.send_json(200, routines.prayer_day(parse_qs(request.query).get("day", [None])[0]))
@@ -892,7 +904,7 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 return self.send_json(404, {"error": "Action not found."})
             try:
                 length = int(self.headers.get("Content-Length", 0))
-                if not 0 < length <= 12000:
+                if not 0 < length <= 26000:
                     raise ValueError("Request is too large or empty.")
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
@@ -941,6 +953,10 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 elif action == "focus_alarm_dismiss":
                     dismissed = assistant.focus_alarm.dismiss(data.get("deadline"))
                     message = "Focus alarm silenced." if dismissed else "That focus alarm has ended."
+                elif action == "notebook_save" and notebook:
+                    reply["entry"] = notebook.save(data.get("body"), data.get("request_id"),
+                                                   data.get("update_tasks"), assistant.engine)
+                    message = "Journal entry saved."
                 elif action == "meditation_start" and routines:
                     message = routines.start_meditation(data.get("minutes"))
                 elif action == "meditation_stop" and routines:

@@ -146,6 +146,9 @@ function renderApplicationClocks() {
 }
 
 function renderRecords() {
+  for (const filter of all('[data-filter]')) {
+    filter.setAttribute('aria-pressed',String(filter.dataset.filter === ui.filter));
+  }
   const open = ui.data.tasks.filter((item) => !item.done);
   $('task-count').textContent = open.length + (open.length === 1 ? ' open task' : ' open tasks');
   let tasks = open;
@@ -328,6 +331,7 @@ function setView(view) {
       view !== 'overview' && panel.dataset.panel !== view && !progressView;
   });
   all('.card > [data-view]').forEach((button) => { button.hidden = view !== 'overview'; });
+  showNotebookLauncher(view);
   renderRecords();
   renderRain();
   updateRoutines();
@@ -453,6 +457,7 @@ async function refresh() {
   renderClock();
   renderRain();
   updateRoutines();
+  updateNotebookControls();
   syncWorkspaceVideo();
 }
 async function send(payload) {
@@ -717,7 +722,6 @@ all('[data-command]').forEach((button) => button.onclick = () => perform({action
 all('[data-minutes]').forEach((button) => button.onclick = () => { ui.minutes = Number(button.dataset.minutes); renderClock(); });
 all('[data-filter]').forEach((button) => button.onclick = () => {
   ui.filter = button.dataset.filter;
-  all('[data-filter]').forEach((entry) => entry.setAttribute('aria-pressed',String(entry === button)));
   renderRecords();
 });
 $('command-form').onsubmit = (event) => {
@@ -767,7 +771,7 @@ async function removeRecord(type, record, fromEditor = false) {
 }
 $('delete-record').onclick = () => removeRecord(ui.editor.type,ui.editor.record,true);
 document.addEventListener('keydown',(event) => {
-  if (event.key === '/' && !$('editor').open && !['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)) {
+  if (event.key === '/' && !$('editor').open && !$('notebook').open && !['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)) {
     event.preventDefault();
     $('command-input').focus();
   }
@@ -777,6 +781,7 @@ const initialView = window.location.hash.slice(1);
 setView(['gmail','rain','focus','meditate','prayer'].includes(initialView) ? initialView : 'overview');
 bindStudyHistory();
 bindDailyRoutines();
+bindNotebook();
 document.addEventListener('visibilitychange', () => {
   reportPresence();
   syncWorkspaceVideo();
