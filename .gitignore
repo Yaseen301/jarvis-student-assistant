@@ -9,6 +9,13 @@
 *.dpapi
 *.[mM][pP]3
 *.[mM][pP]4
+*.[wW][aA][vV]
+*.[fF][lL][aA][cC]
+*.[mM]4[aA]
+*.[aA][aA][cC]
+*.[oO][gG][gG]
+*.[oO][pP][uU][sS]
+*.[wW][eE][bB][mM]
 *.onnx
 *.onnx.json
 *.safetensors

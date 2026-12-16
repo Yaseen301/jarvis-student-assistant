@@ -15,6 +15,7 @@ import unicodedata
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from playlist_files import VIDEO_TYPES
 from study_history import (
     DEFAULT_REMINDER_TIME, calendar_totals, reminder_settings, streak_stats, weekly_progress, week_start,
 )
@@ -821,7 +822,7 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
 
                 count = end - start + 1
                 self.send_response(206 if requested is not None else 200)
-                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Type", VIDEO_TYPES[path.suffix.casefold()])
                 self.send_header("Content-Length", str(count))
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Cache-Control", "no-store")
@@ -932,6 +933,8 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                 elif action == "focus_alarm_dismiss":
                     dismissed = assistant.focus_alarm.dismiss(data.get("deadline"))
                     message = "Focus alarm silenced." if dismissed else "That focus alarm has ended."
+                elif action == "playlist_add" and rain:
+                    message = rain.add_media()
                 elif action == "rain" and rain:
                     message = rain.control(data.get("command"), track=data.get("track"),
                                            position=data.get("position"), volume=data.get("volume"))

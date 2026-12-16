@@ -18,7 +18,13 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 | --- | --- |
 | ![Running focus countdown and sample study progress](docs/screenshots/focus-and-progress.png) | ![Tasks view with Open, All, and Completed filters](docs/screenshots/tasks.png) |
 
-The Overview and Focus screenshots use sample records.
+| Add media from My Workspace | Video behind the workspace |
+| --- | --- |
+| ![Playlist after adding an audio file and a video, with the Add media button visible](docs/screenshots/add-media-playlist.png) | ![Workspace cards and controls over a playing background video](docs/screenshots/background-video.png) |
+
+![Yearly study calendar with weekly sessions, streaks, and the reminder control](docs/screenshots/study-calendar-streaks.png)
+
+The screenshots use sample records and demo media.
 
 See the [system architecture, voice command, and focus alarm diagrams](docs/architecture.md).
 
@@ -62,9 +68,11 @@ For college voice commands, save the school’s full name, or include a short na
 
 ## Offline media playlist
 
-Place your own MP3s or MP4s with audio in the project's `.runtime\rain` folder, then start or restart Jarvis. Open **Playlist** in My Workspace to choose a track, play, pause, stop, seek, or set the volume. The library starts empty. Git ignores the media folder and MP3 and MP4 files.
+Open **Playlist** in My Workspace and click **Add media**. In the Windows file picker, select one or more files from the drive where you installed Jarvis. They appear immediately and stay in the playlist across restarts. The files remain in their original folders. Jarvis saves their locations locally, so keep the files at those locations to play them again.
 
-When you play an MP4, its video fills the background of My Workspace behind translucent controls. Pausing, stopping, finishing the video, or switching to an MP3 restores the dark theme. Your browser plays the original video stream using its built-in codec support. Jarvis handles audio playback, which continues when you close the dashboard.
+The playlist supports MP3, WAV, FLAC, M4A, AAC, Ogg, and Opus audio, plus MP4 and WebM video. Use the playlist to choose a track, pause, stop, seek, or set the volume. Existing tracks in `.runtime\rain` are included automatically at startup.
+
+When you play a video, it fills the background of My Workspace behind translucent controls. Pausing, stopping, finishing the video, or switching to audio restores the dark theme. Your browser plays the original video stream using its built-in codec support. Jarvis handles audio playback, which continues when you close the dashboard.
 
 ## Study calendar and streaks
 

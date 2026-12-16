@@ -480,7 +480,7 @@ async function perform(payload) {
   catch (error) { flash(error.message,true); }
   finally { ui.busy = false; }
 }
-const rainUi = {sampleAt:0, tracksKey:'', busy:false, scrubbing:false, polling:false, lastVideoSeek:0};
+const rainUi = {sampleAt:0, tracksKey:'', busy:false, picking:false, scrubbing:false, polling:false, lastVideoSeek:0};
 
 function rememberPlaylist(state) {
   if (!state || (ui.data.rain?.sampled_at ?? -1) > (state.sampled_at ?? -1)) return;
@@ -635,6 +635,7 @@ function renderRain() {
     : !selected ? 'No tracks in the local playlist'
     : rain.error || (rain.buffering ? 'Buffering' : playing ? 'Playing' : rain.position > 0 ? 'Paused' : 'Ready');
   if ($('rain-status').textContent !== status) $('rain-status').textContent = status;
+  $('playlist-add').disabled = !rain?.ready || ui.offline || rainUi.picking;
   $('rain-play').disabled = disabled;
   $('playlist-stop').disabled = disabled || (!playing && !(rain?.position > 0));
   $('rain-seek').disabled = disabled;
@@ -662,6 +663,21 @@ async function rainAction(command, details = {}) {
 }
 
 $('rain-play').onclick = () => rainAction(ui.data.rain?.playing ? 'pause' : 'play');
+$('playlist-add').onclick = async () => {
+  rainUi.picking = true;
+  const feedback = $('rain-feedback');
+  renderRain();
+  flash('Choose audio or video in the Windows file picker.',false,feedback);
+  try {
+    const result = await send({action:'playlist_add'});
+    flash(result.message,false,feedback);
+  } catch (error) {
+    flash(error.message,true,feedback);
+  } finally {
+    rainUi.picking = false;
+    renderRain();
+  }
+};
 $('playlist-stop').onclick = () => rainAction('stop');
 $('rain-seek').oninput = () => {
   rainUi.scrubbing = true;
