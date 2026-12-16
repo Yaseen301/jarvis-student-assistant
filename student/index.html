@@ -11,6 +11,7 @@
   <script src="/ui.js" defer></script>
 </head>
 <body>
+  <video id="workspace-video" muted playsinline preload="none" aria-hidden="true" hidden></video>
   <aside class="sidebar">
     <div class="brand"><span class="emblem" aria-hidden="true">J</span><div><strong>JARVIS</strong><small>STUDENT ASSISTANT</small></div></div>
     <nav aria-label="My Workspace">
@@ -18,7 +19,7 @@
       <button type="button" data-view="tasks"><span aria-hidden="true">☷</span> Tasks</button>
       <button type="button" data-view="colleges"><span aria-hidden="true">◇</span> Applications</button>
       <button type="button" data-view="focus"><span aria-hidden="true">◷</span> Focus</button>
-      <button type="button" data-view="rain"><span aria-hidden="true">♫</span> Rain sounds</button>
+      <button type="button" data-view="rain"><span aria-hidden="true">♫</span> Playlist</button>
       <button type="button" data-view="gmail" id="gmail-nav" hidden><span aria-hidden="true">@</span> Gmail</button>
     </nav>
     <div class="sidebar-status"><span class="dot" id="side-dot"></span><div><strong id="side-status">Connecting</strong><small>Runs on this PC</small></div></div>
@@ -114,18 +115,21 @@
         </form>
         <p id="study-archive-feedback" class="feedback" role="status" hidden></p>
       </section>
-      <section class="card rain-card" data-panel="rain" aria-label="Rain playlist" hidden>
+      <section class="card rain-card" data-panel="rain" aria-label="Local playlist" hidden>
         <div class="rain-header">
           <div class="rain-art" aria-hidden="true"></div>
-          <div><h2 id="rain-current">Rain playlist</h2><p id="rain-status" aria-live="polite">Loading playlist</p></div>
+          <div><h2 id="rain-current">Local playlist</h2><p id="rain-status" aria-live="polite">Loading playlist</p></div>
         </div>
         <div class="rain-controls">
-          <button type="button" id="rain-play" class="button primary" disabled>
-            <span id="rain-play-symbol" aria-hidden="true">▶</span><span id="rain-play-label">Play</span>
-          </button>
+          <div class="playlist-transport">
+            <button type="button" id="rain-play" class="button primary" disabled>
+              <span id="rain-play-symbol" aria-hidden="true">▶</span><span id="rain-play-label">Play</span>
+            </button>
+            <button type="button" id="playlist-stop" class="button subtle" disabled>Stop</button>
+          </div>
           <div class="rain-timeline">
             <span id="rain-elapsed">0:00</span>
-            <input type="range" id="rain-seek" aria-label="Position in rain track" min="0" max="1" step="any" value="0" disabled>
+            <input type="range" id="rain-seek" aria-label="Track position" min="0" max="1" step="any" value="0" disabled>
             <span id="rain-total">0:00</span>
           </div>
           <label class="rain-volume">Volume <input type="range" id="rain-volume" min="0" max="100" value="35" disabled></label>

@@ -4,7 +4,7 @@ const all = (selector) => [...document.querySelectorAll(selector)];
 const ui = {data:{tasks:[], colleges:[], focus_end:0, focus_alarm_end:0, focus_minutes:25, voice:'connecting'},
   view:'overview', filter:'open', minutes:25, editor:null, busy:false, offline:true};
 const presence = {tab:crypto.randomUUID(), sequence:0};
-const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', rain:'Rain sounds', gmail:'Gmail'};
+const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', rain:'Playlist', gmail:'Gmail'};
 
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -439,8 +439,8 @@ async function refresh() {
     const studyChanged = first || JSON.stringify([data.study,data.study_revision]) !==
       JSON.stringify([ui.data.study,ui.data.study_revision]);
     const reconnected = data.token !== ui.data.token;
-    ui.data = data;
-    rainUi.sampleAt = performance.now();
+    ui.data = {...data,rain:ui.data.rain};
+    rememberPlaylist(data.rain);
     ui.offline = false;
     if (reconnected) reportPresence();
     if (changed) renderRecords();
@@ -450,6 +450,7 @@ async function refresh() {
   renderStatus();
   renderClock();
   renderRain();
+  syncWorkspaceVideo();
 }
 async function send(payload) {
   if (!ui.data.token) throw new Error('The local dashboard is connecting. Try again in a moment.');
@@ -479,7 +480,101 @@ async function perform(payload) {
   catch (error) { flash(error.message,true); }
   finally { ui.busy = false; }
 }
-const rainUi = {sampleAt:0, tracksKey:'', busy:false, scrubbing:false};
+const rainUi = {sampleAt:0, tracksKey:'', busy:false, scrubbing:false, polling:false, lastVideoSeek:0};
+
+function rememberPlaylist(state) {
+  if (!state || (ui.data.rain?.sampled_at ?? -1) > (state.sampled_at ?? -1)) return;
+  ui.data.rain = state;
+  rainUi.sampleAt = performance.now();
+}
+
+async function pollPlaylist() {
+  if (rainUi.polling || document.hidden) return;
+  rainUi.polling = true;
+  try {
+    const response = await fetch('/api/playlist',{cache:'no-store'});
+    if (!response.ok) return;
+    rememberPlaylist(await response.json());
+    renderRain();
+    syncWorkspaceVideo();
+  } catch {
+    // The regular dashboard refresh handles connection status.
+  } finally {
+    rainUi.polling = false;
+  }
+}
+
+const workspaceVideo = $('workspace-video');
+
+function showWorkspaceVideo(show) {
+  workspaceVideo.hidden = !show;
+  document.body.classList.toggle('video-background',show);
+}
+
+function syncWorkspaceVideo() {
+  const playlist = ui.data.rain;
+  const track = playlist?.tracks.find((item) => item.id === playlist.selected);
+  const current = workspaceVideo.dataset.track;
+  if (ui.offline || document.hidden || track?.kind !== 'video' || !playlist.playing) {
+    showWorkspaceVideo(false);
+    if (!workspaceVideo.paused) workspaceVideo.pause();
+    if (current && (current !== track?.id || !playlist?.position || workspaceVideo.ended)) {
+      delete workspaceVideo.dataset.track;
+      delete workspaceVideo.dataset.revision;
+      workspaceVideo.removeAttribute('src');
+      workspaceVideo.load();
+    }
+    return;
+  }
+  if (current !== track.id) {
+    showWorkspaceVideo(false);
+    delete workspaceVideo.dataset.revision;
+    workspaceVideo.dataset.track = track.id;
+    workspaceVideo.preload = 'metadata';
+    workspaceVideo.src = '/media/playlist?' + new URLSearchParams({track:track.id});
+  }
+  if (playlist.buffering) {
+    if (!workspaceVideo.paused) workspaceVideo.pause();
+    return;
+  }
+  if (workspaceVideo.paused && !workspaceVideo.ended && !workspaceVideo.error) {
+    workspaceVideo.play().catch((error) => {
+      if (error.name !== 'AbortError') {
+        showWorkspaceVideo(false);
+        flash('Could not show the background video in this browser.',true,$('rain-feedback'));
+      }
+    });
+  }
+  if (!workspaceVideo.readyState || workspaceVideo.error) return;
+
+  const now = performance.now();
+  const elapsed = Math.min(1.5,(now-rainUi.sampleAt)/1000);
+  const lastFrame = Math.min(track.duration,workspaceVideo.duration) - 0.06;
+  const target = Math.max(0,Math.min(lastFrame,playlist.position + elapsed - (playlist.output_latency || 0)));
+  const revision = String(playlist.revision);
+  const gap = Math.abs(workspaceVideo.currentTime-target);
+  const newPosition = workspaceVideo.dataset.revision !== revision;
+  if (!workspaceVideo.seeking && (newPosition || gap > 0.85 && now-rainUi.lastVideoSeek > 1000)) {
+    workspaceVideo.dataset.revision = revision;
+    if (gap > 0.12) {
+      workspaceVideo.currentTime = target;
+      rainUi.lastVideoSeek = now;
+    }
+  }
+  showWorkspaceVideo(workspaceVideo.readyState >= 2 &&
+    !workspaceVideo.paused && !workspaceVideo.ended &&
+    (!workspaceVideo.seeking || !workspaceVideo.hidden));
+}
+
+for (const name of ['loadedmetadata','loadeddata','playing','seeked','ended']) {
+  workspaceVideo.addEventListener(name,syncWorkspaceVideo);
+}
+workspaceVideo.addEventListener('error',() => {
+  showWorkspaceVideo(false);
+  if (workspaceVideo.dataset.track) {
+    flash('Could not show the background video in this browser.',true,$('rain-feedback'));
+  }
+});
 
 function rainTime(seconds) {
   const total = Math.max(0, Math.floor(seconds));
@@ -495,7 +590,7 @@ function renderRainTimeline() {
   const track = rain?.tracks.find((item) => item.id === rain.selected);
   const seek = $('rain-seek');
   const duration = track?.duration || 0;
-  const extra = rain?.playing && !ui.offline ? (performance.now() - rainUi.sampleAt)/1000 : 0;
+  const extra = rain?.playing && !rain.buffering && !ui.offline ? Math.min(1.5,(performance.now()-rainUi.sampleAt)/1000) : 0;
   seek.max = String(duration || 1);
   if (!rainUi.scrubbing) seek.value = String(Math.min(duration, (rain?.position || 0) + extra));
   $('rain-elapsed').textContent = rainTime(Number(seek.value));
@@ -519,8 +614,8 @@ function renderRain() {
       symbol.setAttribute('aria-hidden','true');
       button.type = 'button';
       button.dataset.track = track.id;
-      button.append(symbol, element('span','',track.title),
-        element('span','rain-track-duration',rainTime(track.duration)));
+      const duration = (track.kind === 'video' ? 'Video · ' : '') + rainTime(track.duration);
+      button.append(symbol, element('span','',track.title), element('span','rain-track-duration',duration));
       button.onclick = () => {
         const state = ui.data.rain;
         return rainAction(state.selected === track.id && state.playing ? 'pause' : 'play',{track:track.id});
@@ -535,11 +630,13 @@ function renderRain() {
     row.firstElementChild.textContent = current && playing ? 'Ⅱ' : '▶';
     row.disabled = disabled;
   }
-  $('rain-current').textContent = selected?.title || 'Rain playlist';
-  $('rain-status').textContent = ui.offline ? 'Jarvis disconnected' : !rain?.ready ? 'Loading playlist'
+  $('rain-current').textContent = selected?.title || 'Local playlist';
+  const status = ui.offline ? 'Jarvis disconnected' : !rain?.ready ? 'Loading playlist'
     : !selected ? 'No tracks in the local playlist'
-    : rain.error || (playing ? 'Playing' : rain.position > 0 ? 'Paused' : 'Ready');
+    : rain.error || (rain.buffering ? 'Buffering' : playing ? 'Playing' : rain.position > 0 ? 'Paused' : 'Ready');
+  if ($('rain-status').textContent !== status) $('rain-status').textContent = status;
   $('rain-play').disabled = disabled;
+  $('playlist-stop').disabled = disabled || (!playing && !(rain?.position > 0));
   $('rain-seek').disabled = disabled;
   $('rain-volume').disabled = disabled;
   $('rain-play-label').textContent = playing ? 'Pause' : 'Play';
@@ -565,6 +662,7 @@ async function rainAction(command, details = {}) {
 }
 
 $('rain-play').onclick = () => rainAction(ui.data.rain?.playing ? 'pause' : 'play');
+$('playlist-stop').onclick = () => rainAction('stop');
 $('rain-seek').oninput = () => {
   rainUi.scrubbing = true;
   renderRainTimeline();
@@ -659,7 +757,11 @@ renderLocalClock();
 const initialView = window.location.hash.slice(1);
 setView(['gmail','rain','focus'].includes(initialView) ? initialView : 'overview');
 bindStudyHistory();
-document.addEventListener('visibilitychange', () => reportPresence());
+document.addEventListener('visibilitychange', () => {
+  reportPresence();
+  syncWorkspaceVideo();
+  pollPlaylist();
+});
 window.addEventListener('pageshow', () => reportPresence());
 window.addEventListener('pagehide', () => reportPresence(false));
 refresh();
@@ -667,5 +769,6 @@ setInterval(() => { if (document.visibilityState === 'visible') reportPresence(t
 setInterval(() => { if (!ui.busy) refresh(); },3000);
 setInterval(renderClock,450);
 setInterval(renderRainTimeline,450);
+setInterval(pollPlaylist,550);
 setInterval(renderLocalClock,250);
 setInterval(renderApplicationClocks,1000);

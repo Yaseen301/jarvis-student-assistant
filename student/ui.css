@@ -266,3 +266,26 @@ dialog::backdrop { background: #080808d6; }
 .study-reminder-form label { display:flex; align-items:center; gap:7px; font-size:13px; }
 .study-reminder-form input[type=time] { color:var(--text); background:#202020; border:1px solid #4a4a4a; border-radius:5px; padding:4px 6px; }
 .study-reminder-form input[type=checkbox] { accent-color:var(--accent); }
+
+.playlist-transport { display:flex; flex-wrap:wrap; gap:6px; }
+#workspace-video { position:fixed; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; pointer-events:none; }
+body.video-background::before {
+  content:""; position:fixed; inset:0; z-index:1; pointer-events:none;
+  background:linear-gradient(180deg,#0006,#0003 45%,#0005);
+}
+.video-background main { position:relative; z-index:2; }
+.video-background .sidebar { z-index:3; background:#08080866; border-color:#ffffff28; }
+.video-background .hero { background:linear-gradient(120deg,#0a0a0a66,#0a0a0a22); }
+.video-background .card, .video-background .command { background:#0d0d0d66; border-color:#ffffff30; }
+.video-background .row, .video-background .rain-track,
+.video-background .study-stats div, .video-background .streak-summary div,
+.video-background .calendar-month { background:#05050550; }
+.video-background .feedback { background:#141414aa; }
+.video-background .top, .video-background .view-title, .video-background .card h2,
+.video-background .brand, .video-background .sidebar-status { text-shadow:0 1px 4px #000; }
+.video-background dialog { background:#151515e6; }
+@media(max-width:740px) { .video-background .sidebar { position:relative; } }
+@media(max-width:420px) {
+  .rain-controls { grid-template-columns:minmax(0,1fr); }
+  .rain-volume { grid-column:auto; justify-self:end; }
+}

@@ -8,6 +8,7 @@
 *.sqlite*
 *.dpapi
 *.[mM][pP]3
+*.[mM][pP]4
 *.onnx
 *.onnx.json
 *.safetensors

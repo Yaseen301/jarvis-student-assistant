@@ -25,7 +25,7 @@ from floating_panel import FloatingPanel, WorkspacePresence
 from focus_alarm import FocusAlarm, alarm_stop_request
 from focus_cleanup import cleanup_request, run_cleanup
 from gmail_connection import CHECK_GMAIL, GmailConnection
-from rain_player import RainPlayer, rain_request
+from rain_player import RainPlayer, rain_request, video_request
 from spotify_playback import open_and_resume, spotify_request
 from study_answers import MODEL, capture_window, question_mode, stream_answer
 from student_plan import (
@@ -107,7 +107,7 @@ def is_chain_command(text):
     return bool(
         workspace_request(text) or portal_request(text) or college_deadline_request(text)
         or command in STUDY_PROGRESS_COMMANDS
-        or cleanup_request(text) or rain_request(text) or spotify_request(text)
+        or cleanup_request(text) or rain_request(text) or video_request(text) or spotify_request(text)
         or task_request(text) is not None or task_maintenance(text) is not None
         or TASK_COMPLETE_REQUEST.fullmatch(text.strip(" .!?"))
         or focus_start_request(text) or FOCUS_STOP.fullmatch(command)
@@ -283,7 +283,8 @@ class HandsFree:
                 "start a focus timer, stop the focus timer, "
                 "clear distractions, open my workspace and, start a timer, check my Gmail, log study time, "
                 "Spotify, open Spotify and play a song, resume Spotify, "
-                "start rain sound, play rain sounds, pause rain sounds, Open ChatGPT, open Instagram, "
+                "play rain sounds, pause rain sounds, play background video, stop background video, "
+                "open ChatGPT, open Instagram, "
                 "college application deadline, open the college portal, "
                 "website, dot com, Notepad, Calculator, Chrome, Excel"
             )
@@ -366,9 +367,10 @@ class HandsFree:
         started = time.perf_counter()
         if cleanup_request(text):
             result = run_cleanup()
-        elif rain_command := rain_request(text):
+        elif media_command := rain_request(text) or video_request(text):
             try:
-                result = self.rain.control(rain_command)
+                kind = "audio" if rain_request(text) else "video"
+                result = self.rain.control(media_command, kind=kind)
             except ValueError as error:
                 result = str(error)
         else:
@@ -532,7 +534,8 @@ class HandsFree:
         self.play(self.greeting)
         heard = pending.result()
         text = inline_command(heard)
-        if not text and (task_request(heard) is not None or rain_request(heard) or spotify_request(heard)):
+        if not text and (task_request(heard) is not None or rain_request(heard)
+                         or video_request(heard) or spotify_request(heard)):
             text = heard
         if not text:
             self.status("waiting for command")

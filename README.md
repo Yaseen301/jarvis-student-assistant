@@ -8,7 +8,7 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 - **Stay focused.** Start or stop a focus timer, log study time, and browse past weeks and their sessions. The study calendar shows each day you studied, your current streak, and your longest streak. When a timer reaches zero, click **Stop alarm** or say **“Stop”**. The desktop alarm works with My Workspace closed.
 - **Track college applications.** Save each school’s portal, application stage, and early and regular rounds. Ask how many days, hours, and minutes are left or tell Jarvis to open the portal.
 - **Check Gmail.** Connect your own Google email account to check the unread count or open your inbox.
-- **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can resume Spotify, play a local rain playlist, and clear other windows and browser tabs for focus.
+- **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can resume Spotify, play local rain audio or a background video, and clear other windows and browser tabs for focus.
 
 ## Screenshots
 
@@ -54,14 +54,17 @@ Say **“Hey Jarvis”** before a command. Once Jarvis asks a follow-up, say the
 | “Check my Gmail” | Reads the number of unread inbox messages after you connect Gmail. |
 | “Explain the question on my screen” | Uses the active window to answer a study question. |
 | “Open Spotify and play a song” | Opens the Windows app and resumes its queued track. |
-| “Play rain sounds” | Starts or resumes the local rain playlist. Say “Pause rain sounds” or “Stop rain sounds” to control it. |
+| “Play rain sounds” | Starts or resumes an MP3 from your local playlist. Say “Pause rain sounds” or “Stop rain sounds” to control it. |
+| “Play background video” | Starts or resumes an MP4 from your local playlist. Say “Pause background video” or “Stop background video” to control it. |
 | “Clear distractions” | Closes other windows and browser tabs and brings My Workspace forward. Save your open work before using this command. |
 
 For college voice commands, save the school’s full name, or include a short name in parentheses, such as **Example University (EU)**. Add early and regular rounds with their deadlines and time zone under **Applications**.
 
-## Offline rain playlist
+## Offline media playlist
 
-Place your MP3 files in the project's `.runtime\rain` folder, then start or restart Jarvis. Open **Rain sounds** in My Workspace to select a track, play or pause, seek, and set the volume. The library starts empty. Playback continues when you close the dashboard.
+Place your own MP3s or MP4s with audio in the project's `.runtime\rain` folder, then start or restart Jarvis. Open **Playlist** in My Workspace to choose a track, play, pause, stop, seek, or set the volume. The library starts empty. Git ignores the media folder and MP3 and MP4 files.
+
+When you play an MP4, its video fills the background of My Workspace behind translucent controls. Pausing, stopping, finishing the video, or switching to an MP3 restores the dark theme. Your browser plays the original video stream using its built-in codec support. Jarvis handles audio playback, which continues when you close the dashboard.
 
 ## Study calendar and streaks
 
@@ -73,7 +76,7 @@ A day counts toward your streak when it has recorded study time from a focus tim
 
 Open **Gmail** in My Workspace, enter your Google email address and a [Google app password](https://support.google.com/accounts/answer/185833), then click **Connect Gmail**. App passwords require 2-Step Verification. Jarvis uses Gmail IMAP for the unread count and stores the connection locally with Windows DPAPI. Use **Disconnect** to remove it. Google controls app-password availability for each account.
 
-The dashboard listens on `127.0.0.1`. The microphone, speech processing, study answers, and screen reading run locally. Gmail, Spotify, and application portals connect to their own services. Rain sounds play from local MP3 files. Workspace records, notes, logs, credentials, package caches, and installed models live in the ignored `.runtime` directory. The repository starts with an empty workspace and no connected Gmail account.
+The dashboard listens on `127.0.0.1`. The microphone, speech processing, study answers, and screen reading run locally. Gmail, Spotify, and application portals connect to their own services. The playlist plays from local files. Workspace records, notes, logs, credentials, package caches, and installed models live in the ignored `.runtime` directory. The repository starts with an empty workspace and no connected Gmail account.
 
 ## Credits and license
 

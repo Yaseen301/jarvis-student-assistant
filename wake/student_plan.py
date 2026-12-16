@@ -783,11 +783,81 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
         def send_json(self, status, data):
             self.send_data(status, json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
+        def send_video(self, request, *, head_only=False):
+            if self.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
+                self.send_error(403)
+                return
+            track_id = parse_qs(request.query).get("track", [""])[0]
+            path = rain.video_path(track_id) if rain else None
+            if path is None:
+                self.send_error(404)
+                return
+            try:
+                media = path.open("rb")
+            except OSError:
+                self.send_error(404)
+                return
+            with media:
+                size = os.fstat(media.fileno()).st_size
+                start, end = 0, size - 1
+                requested = self.headers.get("Range")
+                if requested is not None:
+                    match = re.fullmatch(r"bytes=([0-9]{0,19})-([0-9]{0,19})", requested)
+                    if match and (match[1] or match[2]):
+                        if match[1]:
+                            start = int(match[1])
+                            end = min(end, int(match[2])) if match[2] else end
+                        else:
+                            start = max(0, size - int(match[2]))
+                    else:
+                        start = size
+                    if start > end:
+                        self.send_response(416)
+                        self.send_header("Accept-Ranges", "bytes")
+                        self.send_header("Content-Range", f"bytes */{size}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+
+                count = end - start + 1
+                self.send_response(206 if requested is not None else 200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Length", str(count))
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                if requested is not None:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.end_headers()
+                if head_only:
+                    return
+                try:
+                    media.seek(start)
+                    while count and (chunk := media.read(min(count, 192 * 1024))):
+                        self.wfile.write(chunk)
+                        count -= len(chunk)
+                except OSError:
+                    return
+
+        def do_HEAD(self):
+            request = urlsplit(self.path)
+            if not self.permitted():
+                self.send_error(403)
+            elif request.path == "/media/playlist":
+                self.send_video(request, head_only=True)
+            else:
+                self.send_error(404)
+
         def do_GET(self):
             if not self.permitted():
                 return self.send_json(403, {"error": "Use the local dashboard address."})
             request = urlsplit(self.path)
             path = request.path
+            if path == "/media/playlist":
+                return self.send_video(request)
+            if path == "/api/playlist" and rain:
+                return self.send_json(200, rain.snapshot())
             if path in assets:
                 name, kind = assets[path]
                 return self.send_data(200, (WEB / name).read_bytes(), kind)
