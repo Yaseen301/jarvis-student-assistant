@@ -10,7 +10,10 @@ flowchart TB
         direction TB
         Speech["Microphone and speech models"] <-->|Commands and replies| Jarvis["Jarvis listener"]
         Workspace["My Workspace in the browser"] <-->|Local dashboard API| Jarvis
-        Desktop["Floating icon and focus alarm"] <--> Jarvis
+        Desktop["Floating icon, Screen Tutor and focus alarm"] <--> Jarvis
+        Windows["Windows audio levels and media state"] --> Playback["Automatic playlist pause"]
+        Playback --> Playlist["Local playlist"]
+        Jarvis <--> Playlist
         Jarvis <-->|Study questions and agent requests| Model["Ollama"]
         Jarvis <-->|Tasks, deadlines and study history| Records[("SQLite and local files")]
         Jarvis -->|Desktop commands| Apps["Windows apps and browser"]
@@ -43,6 +46,28 @@ flowchart TD
 ```
 
 [Voice routing and follow-ups](../wake/handsfree.py)
+
+## Screen Tutor and Problem Solver
+
+```mermaid
+flowchart LR
+    Voice["Solve this"] --> Snapshot["Active window or selected area"]
+    Snapshot --> OCR["Windows text positions"]
+    Snapshot --> Steps["Local vision model and worked steps"]
+    OCR --> Overlay["Temporary screen drawings and narration"]
+    Steps --> Overlay
+    Paste["Screenshot in Solver"] --> Steps
+    Steps --> Browser["Steps in the current tab"]
+    Browser --> Ask["Screenshot, steps and recent follow-ups"]
+    Ask --> Reply["Local tutor reply"]
+    Reply --> Browser
+```
+
+[Screen overlay](../wake/screen_tutor.py) · [Shared solution steps](../wake/tutor_steps.py) · [Workspace follow-ups](../wake/workspace_solver.py)
+
+## Automatic playlist pause
+
+The [Windows monitor](../wake/external_audio.py) checks for audible sessions outside Jarvis. The [player](../wake/rain_player.py) tracks the user's play request separately from whether sound can play now. This lets **Stay paused** and **Stop** cancel a pending resume, even while another app is still playing.
 
 ## Focus timer and alarm
 

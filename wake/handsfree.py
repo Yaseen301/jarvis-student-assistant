@@ -22,6 +22,7 @@ import numpy as np
 import sounddevice as sd
 
 from daily_routines import DailyRoutines
+from external_audio import watch_external_audio
 from floating_panel import FloatingPanel, WorkspacePresence
 from focus_alarm import FocusAlarm, alarm_stop_request
 from focus_cleanup import cleanup_request, run_cleanup
@@ -30,6 +31,7 @@ from notebook import Notebook
 from rain_player import RainPlayer, rain_request, video_request
 from spotify_playback import open_and_resume, spotify_request
 from study_answers import MODEL, capture_window, question_mode, stream_answer
+from screen_tutor import DISMISS
 from student_plan import (
     CANCEL_WORDS, FOCUS_QUESTION, FOCUS_STOP, LOG_STUDY, STUDY_PROGRESS_COMMANDS, STUDY_REQUEST,
     TASK_COMPLETE_REQUEST, StudentPlan, URL, college_deadline_request, focus_minutes, focus_start_request, portal_request,
@@ -172,6 +174,7 @@ class HandsFree:
         self.stop = threading.Event()
         self.paused = threading.Event()
         self.panel_hidden = threading.Event()
+        self.tutor = None
         self.workspace_presence = WorkspacePresence()
         self.frames = queue.Queue(maxsize=160)
         self.alarm_frames = queue.Queue(maxsize=36)
@@ -299,6 +302,7 @@ class HandsFree:
             hotwords = (
                 "Hey Jarvis, add a task, add a new task, create a task, My Workspace, study progress, "
                 "start a focus timer, stop the focus timer, "
+                "solve this, help me with part of my screen, "
                 "start meditation for five minutes, stop meditation, stop the adhan, "
                 "clear distractions, open my workspace and, start a timer, check my Gmail, log study time, "
                 "Spotify, open Spotify and play a song, resume Spotify, "
@@ -402,7 +406,9 @@ class HandsFree:
     def direct_action(self, text):
         started = time.perf_counter()
         command = normalized(text)
-        if command in MEDITATION_STOP:
+        if DISMISS.fullmatch(command):
+            result = "Closed." if self.tutor and self.tutor.dismiss() else "No explanation is open."
+        elif command in MEDITATION_STOP:
             result = self.routines.stop_meditation()
         elif command in ADHAN_STOP:
             result = "Adhan stopped." if self.routines.adhan.stop() else "The adhan has ended."
@@ -431,6 +437,19 @@ class HandsFree:
         return result
 
     def answer_study_question(self, text, mode):
+        if mode == "tutor":
+            if self.tutor:
+                try:
+                    self.tutor.teach(text)
+                    return
+                except ValueError as error:
+                    self.speak(str(error))
+                    return
+                except Exception:
+                    logger.exception("Screen tutor unavailable.")
+                    self.speak("I couldn't show the steps. Please bring the question to the front and try again.")
+                    return
+            mode = "screen"
         self.status("reading screen" if mode == "screen" else "answering")
         started = time.perf_counter()
 
@@ -582,7 +601,8 @@ class HandsFree:
         self.play(self.greeting)
         heard = pending.result()
         text = inline_command(heard)
-        if not text and (task_request(heard) is not None or rain_request(heard) or video_request(heard) or spotify_request(heard)
+        if not text and (question_mode(heard) == "tutor" or DISMISS.fullmatch(normalized(heard))
+                         or task_request(heard) is not None or rain_request(heard) or video_request(heard) or spotify_request(heard)
                          or MEDITATION_START.fullmatch(normalized(heard)) or normalized(heard) in MEDITATION_STOP | ADHAN_STOP):
             text = heard
         if not text:
@@ -842,6 +862,9 @@ def main():
         routine_worker = threading.Thread(target=app.routines.run, args=(app.stop, app.icon.notify, app.speak_meditation),
                                           name="jarvis-daily-routines", daemon=True)
         routine_worker.start()
+        audio_monitor = threading.Thread(target=watch_external_audio, args=(app.stop, app.rain.set_external_audio),
+                                         name="jarvis-external-audio", daemon=True)
+        audio_monitor.start()
         try:
             try:
                 panel = FloatingPanel(app)
@@ -856,6 +879,7 @@ def main():
             app.icon.stop()
             worker.join(timeout=2)
             routine_worker.join(timeout=2)
+            audio_monitor.join(timeout=2)
             dashboard.shutdown()
             dashboard.server_close()
             app.transcription.shutdown(wait=False, cancel_futures=True)

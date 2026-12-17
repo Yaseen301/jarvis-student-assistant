@@ -4,6 +4,8 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 
 ## What you can do
 
+- **Get help with a problem.** Say “Hey Jarvis, solve this” to see and hear a worked example over your active window. Or paste a screenshot in **Solver** and ask follow-up questions.
+- **Hear a lecture over your study music.** When another app plays sound, Jarvis pauses your playlist and resumes it when the other audio stops.
 - **Capture and organize work.** Add, edit, remove, and complete tasks by voice or in My Workspace. Say “Take a note” to save an idea. Jarvis asks for missing task details and listens for your reply.
 - **Plan and check in with the notebook.** Write a journal entry and let Jarvis turn plans into tasks or update them from an end-of-day check-in.
 - **Stay focused.** Start or stop a focus timer, log study time, and browse past weeks and their sessions. The study calendar shows each day you studied, your current streak, and your longest streak. When a timer reaches zero, click **Stop alarm** or say **“Stop”**. The desktop alarm works with My Workspace closed.
@@ -14,6 +16,32 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 - **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can resume Spotify, play local rain audio or a background video, and clear other windows and browser tabs for focus.
 
 ## Screenshots
+
+### Screen Tutor
+
+Say **“Hey Jarvis, solve this”** with a problem in front of you. Here Jarvis adds 9 to both sides of a sample equation, then shows the result on a number line.
+
+| First step | Checking the answer |
+| --- | --- |
+| [![Screen Tutor pointing at the sample equation with a balance showing addition on each side](docs/screenshots/screen-tutor-balance.png)](docs/screenshots/screen-tutor-balance.png) | [![The final step shows x equals 7 and plots the answer on a number line](docs/screenshots/screen-tutor-answer.png)](docs/screenshots/screen-tutor-answer.png) |
+
+### Problem Solver
+
+Open **Solver**, paste a screenshot and choose **Solve step by step**. Click **Explain** or ask a question in your own words.
+
+| Worked solution | Follow-up conversation |
+| --- | --- |
+| [![Sample equation in My Workspace with three steps and an Explain button for each](docs/screenshots/problem-solver.png)](docs/screenshots/problem-solver.png) | [![The student asks Jarvis to explain step one and verify the answer](docs/screenshots/solver-follow-up.png)](docs/screenshots/solver-follow-up.png) |
+
+### Automatic playlist pausing
+
+The same demo track pauses at 0:42 when a browser starts playing sound. Choose **Stay paused** to keep it quiet, or let playback resume automatically.
+
+| While the browser plays audio | After the browser goes quiet |
+| --- | --- |
+| [![Playlist with Paused while other audio plays and Stay paused visible](docs/screenshots/playlist-paused.png)](docs/screenshots/playlist-paused.png) | [![Playlist playing again from the same position](docs/screenshots/playlist-resumed.png)](docs/screenshots/playlist-resumed.png) |
+
+### My Workspace
 
 ![My Workspace overview with the clock, task list, college deadlines, and study progress](docs/screenshots/workspace-overview.png)
 
@@ -79,13 +107,24 @@ Say **“Hey Jarvis”** before a command. Once Jarvis asks a follow-up, say the
 | “How long until the Example University deadline?” | Reads the next application deadline and time remaining. |
 | “Open the Example University portal” | Opens the saved application portal. |
 | “Check my Gmail” | Reads the number of unread inbox messages after you connect Gmail. |
-| “Explain the question on my screen” | Uses the active window to answer a study question. |
+| “Solve this” | Reads the active window and draws a narrated solution over it. |
+| “Help me with part of my screen” | Lets you drag a box around one question before solving it. |
 | “Open Spotify and play a song” | Opens the Windows app and resumes its queued track. |
 | “Play rain sounds” | Starts or resumes an MP3 from your local playlist. Say “Pause rain sounds” or “Stop rain sounds” to control it. |
 | “Play background video” | Starts or resumes an MP4 from your local playlist. Say “Pause background video” or “Stop background video” to control it. |
 | “Clear distractions” | Closes other windows and browser tabs and brings My Workspace forward. Save your open work before using this command. |
 
 For college voice commands, save the school’s full name, or include a short name in parentheses, such as **Example University (EU)**. Add early and regular rounds with their deadlines and time zone under **Applications**.
+
+## Using the two tutors
+
+Both tutors use the local Ollama study model. If you already have Jarvis, quit it from the tray, pull the latest changes, rerun `Setup-Jarvis.ps1` without `-SkipStudyModel`, then start Jarvis again.
+
+**Screen Tutor** takes a snapshot when you ask. Keep your question visible and still. Drag the tutor by its header, use **Pause**, **Back** and **Next** to work at your pace, or press **Esc** to close it. Windows text recognition helps place the highlights. If it cannot find the text, the board can still show the steps. The drawings are temporary and leave your document unchanged.
+
+**[Problem Solver](http://127.0.0.1:17654/#solver)** accepts pasted, dropped or uploaded PNG, JPEG and WebP images up to 20 MB. Use **Win + Shift + S** to capture just the question. You can specify a part such as “question 3b” before solving. Each follow-up uses the screenshot, original steps and up to four recent exchanges. Switching sections keeps the conversation in the tab. **New problem**, replacing the image or reloading clears it. Jarvis does not save this work to your study records.
+
+Check the question Jarvis read and verify the answer, especially for small symbols, handwriting or complex diagrams.
 
 ## Offline media playlist
 
@@ -94,6 +133,8 @@ Open **Playlist** in My Workspace and click **Add media**. In the Windows file p
 The playlist supports MP3, WAV, FLAC, M4A, AAC, Ogg, and Opus audio, plus MP4 and WebM video. Use the playlist to choose a track, pause, stop, seek, or set the volume. Existing tracks in `.runtime\rain` are included automatically at startup.
 
 When you play a video, it fills the background of My Workspace behind translucent controls. Pausing, stopping, finishing the video, or switching to audio restores the dark theme. Your browser plays the original video stream using its built-in codec support. Jarvis handles audio playback, which continues when you close the dashboard.
+
+**Automatic pause** works for audio and background videos. Jarvis checks Windows playback levels and media status on your PC. If an app provides only audio levels, about 1.5 seconds of silence lets the playlist resume, including during long quiet passages. **Stay paused** cancels automatic resume. **Stop** also resets the playhead.
 
 ## Study calendar and streaks
 

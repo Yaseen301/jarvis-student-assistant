@@ -763,6 +763,8 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
     origin = "http://" + host
     assets = {"/": ("index.html", "text/html"), "/ui.css": ("ui.css", "text/css"),
               "/ui.js": ("ui.js", "text/javascript"),
+              "/solver.js": ("solver.js", "text/javascript"),
+              "/solver.css": ("solver.css", "text/css"),
               "/study-history.js": ("study-history.js", "text/javascript"),
               "/daily-routines.js": ("daily-routines.js", "text/javascript"),
               "/daily-routines.css": ("daily-routines.css", "text/css"),
@@ -900,15 +902,19 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
             if (not self.permitted() or self.headers.get("Origin") != origin or
                     not secrets.compare_digest(self.headers.get("X-Jarvis-Token", ""), token)):
                 return self.send_json(403, {"error": "Reload the local dashboard and try again."})
-            if self.path not in {"/api/action", "/api/presence"}:
+            if self.path not in {"/api/action", "/api/presence", "/api/solver"}:
                 return self.send_json(404, {"error": "Action not found."})
             try:
                 length = int(self.headers.get("Content-Length", 0))
-                if not 0 < length <= 26000:
+                limit = 5 * 1024 * 1024 if self.path == "/api/solver" else 26000
+                if not 0 < length <= limit:
                     raise ValueError("Request is too large or empty.")
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise ValueError("Invalid request.")
+                if self.path == "/api/solver":
+                    from workspace_solver import solve
+                    return self.send_json(200, solve(assistant, data))
                 if self.path == "/api/presence":
                     if presence is not None:
                         presence.report(data)

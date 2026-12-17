@@ -5,7 +5,7 @@ const ui = {data:{tasks:[], colleges:[], focus_end:0, focus_alarm_end:0, focus_m
   view:'overview', filter:'open', minutes:25, editor:null, busy:false, offline:true};
 const presence = {tab:crypto.randomUUID(), sequence:0};
 const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', meditate:'Meditate',
-  prayer:'Prayer', rain:'Playlist', gmail:'Gmail'};
+  prayer:'Prayer', rain:'Playlist', gmail:'Gmail', solver:'Problem solver'};
 
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -327,7 +327,7 @@ function setView(view) {
   });
   all('[data-panel]').forEach((panel) => {
     const progressView = view === 'focus' && ['progress','calendar'].includes(panel.dataset.panel);
-    panel.hidden = ['gmail','rain','meditate','prayer'].includes(panel.dataset.panel) ? panel.dataset.panel !== view :
+    panel.hidden = ['gmail','rain','meditate','prayer','solver'].includes(panel.dataset.panel) ? panel.dataset.panel !== view :
       view !== 'overview' && panel.dataset.panel !== view && !progressView;
   });
   all('.card > [data-view]').forEach((button) => { button.hidden = view !== 'overview'; });
@@ -611,6 +611,8 @@ function renderRain() {
   const tracks = rain?.tracks || [];
   const selected = tracks.find((track) => track.id === rain.selected);
   const playing = Boolean(rain?.playing);
+  const waitingForAudio = Boolean(rain?.paused_for_audio);
+  const wantsPlayback = playing || waitingForAudio;
   const disabled = !selected || ui.offline || rainUi.busy;
   const trackKey = JSON.stringify(tracks);
   if (trackKey !== rainUi.tracksKey) {
@@ -626,7 +628,7 @@ function renderRain() {
       button.append(symbol, element('span','',track.title), element('span','rain-track-duration',duration));
       button.onclick = () => {
         const state = ui.data.rain;
-        return rainAction(state.selected === track.id && state.playing ? 'pause' : 'play',{track:track.id});
+        return rainAction(state.selected === track.id && (state.playing || state.paused_for_audio) ? 'pause' : 'play',{track:track.id});
       };
       item.append(button);
       return item;
@@ -635,21 +637,22 @@ function renderRain() {
   for (const row of all('.rain-track')) {
     const current = row.dataset.track === rain?.selected;
     row.setAttribute('aria-current', String(current));
-    row.firstElementChild.textContent = current && playing ? 'Ⅱ' : '▶';
+    row.firstElementChild.textContent = current && wantsPlayback ? 'Ⅱ' : '▶';
     row.disabled = disabled;
   }
   $('rain-current').textContent = selected?.title || 'Local playlist';
   const status = ui.offline ? 'Jarvis disconnected' : !rain?.ready ? 'Loading playlist'
     : !selected ? 'No tracks in the local playlist'
-    : rain.error || (rain.buffering ? 'Buffering' : playing ? 'Playing' : rain.position > 0 ? 'Paused' : 'Ready');
+    : rain.error || (waitingForAudio ? 'Paused while other audio plays' : rain.buffering ? 'Buffering'
+      : playing ? 'Playing' : rain.position > 0 ? 'Paused' : 'Ready');
   if ($('rain-status').textContent !== status) $('rain-status').textContent = status;
   $('playlist-add').disabled = !rain?.ready || ui.offline || rainUi.picking;
   $('rain-play').disabled = disabled;
-  $('playlist-stop').disabled = disabled || (!playing && !(rain?.position > 0));
+  $('playlist-stop').disabled = disabled || (!wantsPlayback && !(rain?.position > 0));
   $('rain-seek').disabled = disabled;
   $('rain-volume').disabled = disabled;
-  $('rain-play-label').textContent = playing ? 'Pause' : 'Play';
-  $('rain-play-symbol').textContent = playing ? 'Ⅱ' : '▶';
+  $('rain-play-label').textContent = waitingForAudio ? 'Stay paused' : playing ? 'Pause' : 'Play';
+  $('rain-play-symbol').textContent = wantsPlayback ? 'Ⅱ' : '▶';
   if (document.activeElement !== $('rain-volume')) $('rain-volume').value = rain?.volume ?? 35;
   renderRainTimeline();
 }
@@ -670,7 +673,7 @@ async function rainAction(command, details = {}) {
   }
 }
 
-$('rain-play').onclick = () => rainAction(ui.data.rain?.playing ? 'pause' : 'play');
+$('rain-play').onclick = () => rainAction(ui.data.rain?.playing || ui.data.rain?.paused_for_audio ? 'pause' : 'play');
 $('playlist-add').onclick = async () => {
   rainUi.picking = true;
   const feedback = $('rain-feedback');
@@ -778,7 +781,8 @@ document.addEventListener('keydown',(event) => {
 });
 renderLocalClock();
 const initialView = window.location.hash.slice(1);
-setView(['gmail','rain','focus','meditate','prayer'].includes(initialView) ? initialView : 'overview');
+setView(['gmail','rain','focus','meditate','prayer','solver'].includes(initialView) ? initialView : 'overview');
+bindSolver();
 bindStudyHistory();
 bindDailyRoutines();
 bindNotebook();

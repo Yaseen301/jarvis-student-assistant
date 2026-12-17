@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="/ui.css">
   <link rel="stylesheet" href="/daily-routines.css">
   <link rel="stylesheet" href="/notebook.css">
+  <link rel="stylesheet" href="/solver.css">
+  <script src="/solver.js" defer></script>
   <script src="/study-history.js" defer></script>
   <script src="/daily-routines.js" defer></script>
   <script src="/notebook.js" defer></script>
@@ -21,6 +23,7 @@
     <nav aria-label="My Workspace">
       <button type="button" data-view="overview" aria-current="page"><span aria-hidden="true">▦</span> Overview</button>
       <button type="button" data-view="tasks"><span aria-hidden="true">☷</span> Tasks</button>
+      <button type="button" data-view="solver"><span aria-hidden="true">∑</span> Solver</button>
       <button type="button" data-view="colleges"><span aria-hidden="true">◇</span> Applications</button>
       <button type="button" data-view="focus"><span aria-hidden="true">◷</span> Focus</button>
       <button type="button" data-view="meditate"><span aria-hidden="true">◉</span> Meditate</button>
@@ -64,6 +67,51 @@
     <p id="feedback" class="feedback" aria-live="polite" hidden></p>
     <h1 id="view-title" class="view-title" hidden></h1>
     <div class="board" id="board">
+      <section id="solver" data-panel="solver" aria-label="Problem solver" hidden>
+        <form class="card" id="solve-form">
+          <div class="card-head">
+            <div><h2>Your question</h2><p>One screenshot at a time</p></div>
+            <button type="button" id="solve-new" class="button subtle" hidden>New problem</button>
+          </div>
+          <input id="solve-file" type="file" hidden accept="image/png,image/jpeg,image/webp">
+          <button type="button" id="solve-drop" aria-label="Choose or replace screenshot">
+            <span id="solve-placeholder">
+              <svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="8" width="38" height="32" rx="5"/><circle cx="16" cy="18" r="3"/>
+                <path d="m5 33 10-7 7 5 10-12 11 12"/>
+              </svg>
+              <strong>Paste a screenshot with <kbd>Ctrl</kbd> + <kbd>V</kbd></strong>
+              <span>or drop an image here</span>
+              <span class="button subtle">Choose image</span>
+            </span>
+            <canvas id="solve-preview" hidden role="img" aria-label="Your screenshot"></canvas>
+          </button>
+          <p class="solver-hint" id="solve-tip">Use Win + Shift + S to capture just the question.</p>
+          <label for="solve-focus">What should I focus on? <span>Optional</span></label>
+          <input id="solve-focus" maxlength="240" placeholder="For example, question 3, part b" autocomplete="off">
+          <button type="submit" class="button primary" id="solve-submit" disabled>Solve step by step →</button>
+          <p class="solver-hint">Processed on this PC. Reloading clears this session.</p>
+        </form>
+        <section class="card" id="solve-results" aria-label="Solution and follow-ups">
+          <div class="card-head"><h2>Solution</h2><span id="solve-count"></span></div>
+          <div id="solve-empty">
+            <span aria-hidden="true">∑</span>
+            <strong>From question to answer</strong>
+            <p>See the working here, then ask Jarvis about any step.</p>
+          </div>
+          <div id="solve-work" hidden>
+            <p id="solve-problem"></p>
+            <ol id="solve-steps"></ol>
+            <div id="solve-chat" role="log" aria-label="Follow-up conversation"></div>
+          </div>
+          <p id="solve-status" role="status" hidden></p>
+          <form id="solve-ask" hidden>
+            <label for="solve-question">Ask a follow-up</label>
+            <div><input id="solve-question" maxlength="600" required autocomplete="off" placeholder="Why did we use that formula?">
+            <button type="submit" class="button primary" id="solve-send">Ask ↑</button></div>
+          </form>
+        </section>
+      </section>
       <section class="card task-card" id="tasks-panel" data-panel="tasks">
         <div class="card-head"><div><h2>Tasks</h2><p id="task-count">Your priorities</p></div><button class="button subtle" type="button" data-add="task">＋ Add task</button></div>
         <div id="task-filters" class="filters" aria-label="Task filter" hidden>

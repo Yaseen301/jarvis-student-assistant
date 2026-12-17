@@ -85,6 +85,7 @@ class RainPlayer:
         self.volume = 35
         self.quiet_reasons = set()
         self.playing = False
+        self.external_audio = False
         self.revision = 0
         self.audio_revision = None
         self.output_latency = 0.0
@@ -96,13 +97,15 @@ class RainPlayer:
 
     def snapshot(self):
         with self.condition:
+            playing = self.playback_active
             return {
                 "tracks": [track.summary(key) for key, track in self.tracks.items()],
                 "selected": self.selected,
                 "position": self.position,
                 "volume": self.volume,
-                "playing": self.playing,
-                "buffering": self.playing and self.audio_revision != self.revision,
+                "playing": playing,
+                "paused_for_audio": self.playing and self.external_audio,
+                "buffering": playing and self.audio_revision != self.revision,
                 "revision": self.revision,
                 "output_latency": self.output_latency,
                 "sampled_at": monotonic(),
@@ -217,6 +220,8 @@ class RainPlayer:
                 self.error = ""
                 self.playing = True
                 message = "Playing the background video." if self.tracks[target].kind == "video" else "Playing rain sounds."
+                if self.external_audio:
+                    message = "The playlist will play when the other audio stops."
             elif command == "pause":
                 self.playing = False
                 self.audio_revision = None
@@ -243,6 +248,23 @@ class RainPlayer:
                 raise ValueError("Choose a playlist control.")
             self.condition.notify_all()
             return message
+
+    @property
+    def playback_active(self):
+        return self.playing and not self.external_audio
+
+    def set_external_audio(self, active):
+        with self.condition:
+            if self.external_audio == active:
+                return
+            if active and self.playing:
+                if self.tracks[self.selected].has_audio and self.audio_revision == self.revision:
+                    # Resume from the last audible frame. The output buffer is discarded on interruption.
+                    self.position = max(0.0, self.position - self.output_latency)
+                self.revision += 1
+                self.audio_revision = None
+            self.external_audio = active
+            self.condition.notify_all()
 
     def quiet(self, reason, enabled):
         with self.condition:
@@ -275,7 +297,7 @@ class RainPlayer:
             self.condition.notify_all()
         while True:
             with self.condition:
-                self.condition.wait_for(lambda: self.closed or self.playing)
+                self.condition.wait_for(lambda: self.closed or self.playback_active)
                 if self.closed:
                     return
                 track, position, revision = self.tracks[self.selected], self.position, self.revision
@@ -343,14 +365,14 @@ class RainPlayer:
     def run_silent_video(self, track, revision):
         with self.condition:
             while self.revision == revision and not self.closed:
-                if not self.playing:
+                if not self.playback_active:
                     self.condition.wait()
                     continue
                 self.audio_revision = revision
                 self.output_latency = 0.0
                 started = monotonic()
                 self.condition.wait(timeout=0.05)
-                if self.revision == revision and self.playing:
+                if self.revision == revision and self.playback_active:
                     self.position = min(track.duration, self.position + monotonic() - started)
                     if self.position >= track.duration:
                         return True
@@ -364,7 +386,7 @@ class RainPlayer:
                     with self.condition:
                         if self.closed or self.revision != revision:
                             return False
-                        playing = self.playing
+                        playing = self.playback_active
                         volume = 0 if self.quiet_reasons else self.volume
                     if not playing:
                         if output is not None:
@@ -372,7 +394,7 @@ class RainPlayer:
                             output.close()
                             output = None
                         with self.condition:
-                            self.condition.wait_for(lambda: self.closed or self.revision != revision or self.playing)
+                            self.condition.wait_for(lambda: self.closed or self.revision != revision or self.playback_active)
                         continue
 
                     pcm = next(chunks, None)
@@ -387,7 +409,7 @@ class RainPlayer:
                     with self.condition:
                         if self.revision == revision:
                             self.position = min(track.duration, self.position + len(pcm) / SAMPLE_RATE)
-                            if self.playing:
+                            if self.playback_active:
                                 self.audio_revision = revision
                                 self.output_latency = output.latency
             finally:

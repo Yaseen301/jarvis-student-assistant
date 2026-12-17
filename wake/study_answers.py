@@ -30,6 +30,17 @@ SCREEN_QUESTION = re.compile(
     re.I,
 )
 SENTENCE_END = re.compile(r"[.!?](?=\s)|\n+")
+TUTOR_QUESTION = re.compile(
+    r"^(?:(?:please|can you|could you|would you)[, ]+)*"
+    r"(?:help me(?: out)?(?: with| solve| understand)?|solve|explain|answer|"
+    r"walk me through|show me how to solve|draw|teach me|work (?:out|through)|"
+    r"how (?:do|can|should|would) (?:i|we|you) (?:solve|answer|do|approach)|"
+    r"what(?:'s| is) the (?:answer|solution) to)\b"
+    r".*?\b(?:on (?:my |the |this )?screen|(?:my|the|this) screen|"
+    r"this(?: (?:one|problem|question|exercise|equation|example|diagram))?"
+    r"(?: step by step| for me| please)?[.!? ]*$|this (?:problem|question|exercise|equation)\b|"
+    r"(?:this|the|a) (?:area|region|selection))", re.I,
+)
 
 PROMPT = (
     "You are Jarvis, a spoken study assistant. Answer the question first, then give one or two "
@@ -41,6 +52,8 @@ PROMPT = (
 
 
 def question_mode(text):
+    if TUTOR_QUESTION.search(text) and not COMPUTER_REQUEST.search(text):
+        return "tutor"
     if SCREEN_QUESTION.search(text):
         return "screen"
     if QUESTION.match(text) and not COMPUTER_REQUEST.search(text):
@@ -68,34 +81,26 @@ def visible_window_bounds(user, handle):
     return None
 
 
-def grab_visible_window(user, handle):
-    from PIL import ImageGrab
-
-    set_awareness = user.SetThreadDpiAwarenessContext
-    set_awareness.argtypes = (ctypes.c_void_p,)
-    set_awareness.restype = ctypes.c_void_p
-    previous = set_awareness(PER_MONITOR_AWARE_V2)
-    try:
-        bounds = visible_window_bounds(user, handle)
-        # Capture the composed desktop pixels inside the foreground window.
-        # Some GPU-backed apps return a blank bitmap when asked to render separately.
-        if bounds:
-            return ImageGrab.grab(bbox=bounds, all_screens=True).convert("RGB")
-    finally:
-        if previous:
-            set_awareness(previous)
-    return None
-
-
 def usable_capture(image):
     return (image is not None and image.width >= 80 and image.height >= 60
             and any(lo != hi for lo, hi in image.getextrema()))
 
 
-def capture_window():
+def capture_frame():
+    user = ctypes.windll.user32
+    aware = user.SetThreadDpiAwarenessContext
+    aware.argtypes, aware.restype = (ctypes.c_void_p,), ctypes.c_void_p
+    previous = aware(PER_MONITOR_AWARE_V2)
+    try:
+        return _capture_frame(user)
+    finally:
+        if previous:
+            aware(previous)
+
+
+def _capture_frame(user):
     from PIL import ImageGrab
 
-    user = ctypes.windll.user32
     user.GetForegroundWindow.restype = wintypes.HWND
     user.IsWindowVisible.argtypes = (wintypes.HWND,)
     user.IsIconic.argtypes = (wintypes.HWND,)
@@ -103,8 +108,11 @@ def capture_window():
     if not handle or not user.IsWindowVisible(handle) or user.IsIconic(handle):
         raise ValueError("Bring the window with your question to the front and ask me again.")
 
+    bounds = visible_window_bounds(user, handle)
+    if not bounds:
+        raise ValueError("Please enlarge the window with your question and try again.")
     try:
-        image = grab_visible_window(user, handle)
+        image = ImageGrab.grab(bbox=bounds, all_screens=True).convert("RGB")
     except OSError:
         logger.info("Visible window capture failed. Trying the window renderer.")
         image = None
@@ -121,6 +129,17 @@ def capture_window():
         raise ValueError("Windows couldn't capture the active window. Try showing the problem in another app.")
 
     logger.info("Study screen captured using %s at %d by %d pixels.", method, image.width, image.height)
+    if user.GetForegroundWindow() != handle:
+        raise ValueError("Please keep the question in front while I read it.")
+    return handle, bounds, image
+
+
+def capture_window():
+    return encode_frame(capture_frame()[2])
+
+
+def encode_frame(image):
+    image = image.copy()
     image.thumbnail((1536, 1080))
     with BytesIO() as buffer:
         image.save(buffer, format="JPEG", quality=88)

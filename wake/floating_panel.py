@@ -110,6 +110,8 @@ class FloatingPanel:
 
         self.assistant = assistant
         self.root = tk.Tk()
+        from screen_tutor import ScreenTutor
+        assistant.tutor = ScreenTutor(assistant, self.root)
         self.shown = False
         self.timer_visible = False
         self.menu_visible = False
@@ -352,6 +354,7 @@ class FloatingPanel:
         self.update_timer(int(time.time()))
         self.update_alarm()
         visible = (not self.assistant.panel_hidden.is_set()
+                   and self.assistant.tutor.current is None
                    and not self.assistant.workspace_presence.visible()
                    and not workspace_in_foreground())
         if visible != self.shown:
