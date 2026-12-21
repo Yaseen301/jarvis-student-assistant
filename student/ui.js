@@ -119,6 +119,8 @@ function renderApplicationClocks() {
     const {next, previous, last} = activeDeadline(item,now);
     const clock = row.querySelector('.application-clock');
     clock.hidden = !next;
+    row.classList.toggle('near-deadline', Boolean(next && !closedApplications.has(item.stage)
+      && next.ends_at - now <= 7*86400));
     if (next) {
       setText(row.querySelector('.application-round'),next.label);
       setText(row.querySelector('.application-countdown'),deadlineCountdown(next.ends_at,now));
@@ -145,17 +147,37 @@ function renderApplicationClocks() {
     : open[0]?.title || 'Add a task or an application deadline to get started.');
 }
 
-function renderRecords() {
+function renderOverviewStats(open) {
+  const total = ui.data.tasks.length;
+  const now = new Date();
+  const today = new Date(now - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const due = open.filter(task => task.due === today).length;
+  const overdue = open.filter(task => task.due && task.due < today).length;
+  setText($('task-done'), (total-open.length) + ' of ' + total + ' complete');
+  setText($('task-due'), (overdue ? overdue + ' overdue · ' : '') + due + ' due today');
+  $('task-fill').style.transform = 'scaleX(' + (total ? (total-open.length)/total : 0) + ')';
+  const groups = ['Planning','Researching','Preparing','Submitted','Decided'];
+  $('application-summary').replaceChildren(...groups.flatMap(stage => {
+    const count = ui.data.colleges.filter(item => item.stage === stage).length;
+    if (!count) return [];
+    const badge = element('span','',stage);
+    badge.prepend(element('b','',String(count)));
+    return [badge];
+  }));
+}
+
+function renderRecords(tasksChanged = true, collegesChanged = true) {
   for (const filter of all('[data-filter]')) {
     filter.setAttribute('aria-pressed',String(filter.dataset.filter === ui.filter));
   }
   const open = ui.data.tasks.filter((item) => !item.done);
+  renderOverviewStats(open);
   $('task-count').textContent = open.length + (open.length === 1 ? ' open task' : ' open tasks');
   let tasks = open;
   if (ui.view === 'overview') tasks = open.slice(0,3);
   else if (ui.filter === 'all') tasks = ui.data.tasks;
   else if (ui.filter === 'done') tasks = ui.data.tasks.filter((item) => item.done);
-  $('task-list').replaceChildren(...(tasks.length ? tasks.map((item) => record('task',item)) : [
+  if (tasksChanged) $('task-list').replaceChildren(...(tasks.length ? tasks.map((item) => record('task',item)) : [
     empty(ui.filter === 'done' && ui.view === 'tasks' ? 'No completed tasks yet' : 'Your task list is clear',
       'Add an assignment, a study block, or an application task.')
   ]));
@@ -163,7 +185,7 @@ function renderRecords() {
   $('college-count').textContent = ui.data.colleges.length
     ? ui.data.colleges.length + (ui.data.colleges.length === 1 ? ' application tracked' : ' applications tracked')
     : 'School, deadlines, and application stages';
-  $('college-list').replaceChildren(...(colleges.length ? colleges.map(collegeRecord) : [
+  if (collegesChanged) $('college-list').replaceChildren(...(colleges.length ? colleges.map(collegeRecord) : [
     empty('No applications tracked','Add a college to track its deadline, stage, and notes.')
   ]));
   renderApplicationClocks();
@@ -173,24 +195,27 @@ function renderStatus() {
   const paused = state === 'paused';
   const active = ['activated','working','answering','reading screen','speaking','waiting for command','waiting for task name','waiting for focus duration'].includes(state);
   const ready = state.startsWith('listening');
+  const listening = !ui.offline && (state === 'activated' || state.startsWith('waiting for ')
+    || state === 'listening for a follow-up');
   const issue = state.includes('error');
   const alarmListening = ui.data.focus_alarm_end > 0 && !paused && !issue;
-  const label = ui.offline ? 'Disconnected' : paused ? 'Mic paused' : alarmListening ? 'Focus alarm' : ready ? 'Voice ready'
-    : issue ? 'Audio issue' : active ? 'Jarvis is active' : 'Starting voice';
+  const label = ui.offline ? 'Disconnected' : paused ? 'Mic paused' : alarmListening ? 'Focus alarm' : listening ? 'Listening' : ready ? 'Voice ready'
+    : issue ? 'Audio issue' : active ? (state === 'speaking' ? 'Speaking' : 'Working') : 'Starting voice';
   const detail = ui.offline ? 'Restart Hey Jarvis to reconnect' : paused ? 'Resume to use the wake phrase'
     : issue ? 'Check the Windows microphone' : alarmListening ? 'Say “Stop” to silence the alarm'
     : state === 'waiting for task name' ? 'Listening for the task name'
     : state === 'waiting for focus duration' ? 'Listening for the focus duration'
-    : state === 'waiting for command' ? 'Listening for your command'
+    : state === 'waiting for command' || state === 'activated' ? 'Listening for your command'
     : state === 'answering' ? 'Preparing a spoken answer'
     : state === 'reading screen' ? 'Reading the active window'
     : state === 'speaking' ? 'Answering out loud'
     : state === 'working' ? 'Running the action' : 'Say “Hey Jarvis”';
-  $('voice-status').textContent = label;
-  $('voice-prompt').textContent = detail;
+  $('hero').classList.toggle('listening',listening);
+  setText($('voice-status'),label);
+  setText($('voice-prompt'),detail);
   $('side-status').textContent = label;
   $('side-dot').classList.toggle('online', !ui.offline && (ready || active));
-  $('orb').classList.toggle('active', !ui.offline && (active || alarmListening));
+  $('orb').classList.toggle('active', !ui.offline && (active || listening || alarmListening));
   $('orb').classList.toggle('idle', ui.offline || paused || issue);
   $('voice-toggle').textContent = paused ? 'Resume microphone' : 'Pause microphone';
   $('voice-toggle').disabled = ui.offline;
@@ -202,6 +227,8 @@ function renderLocalClock() {
   const now = new Date();
   const epochSecond = Math.floor(now.getTime() / 1000);
   if (epochSecond === lastClockSecond) return;
+  if (lastClockSecond > 0 && new Date(lastClockSecond*1000).getDate() !== now.getDate())
+    renderOverviewStats(ui.data.tasks.filter(task => !task.done));
   lastClockSecond = epochSecond;
   const hours = now.getHours();
   const minutes = now.getMinutes();
@@ -261,10 +288,17 @@ function renderLocalClock() {
 function renderClock() {
   const remaining = Math.max(0, Math.ceil(ui.data.focus_end - Date.now()/1000));
   const running = remaining > 0;
-  const finished = ui.data.focus_end > 0 && !running;
+  const finished = ui.data.focus_end > 0 && !running && (!ui.chosenDuration || ui.data.focus_alarm_end);
   const seconds = running ? remaining : finished ? 0 : ui.minutes*60;
   $('clock').textContent = [Math.floor(seconds/60),seconds%60].map((n) => String(n).padStart(2,'0')).join(':');
   const ringing = ui.data.focus_alarm_end > 0;
+  const fraction = running ? Math.min(1,remaining / (60*ui.data.focus_minutes)) : finished ? 0 : 1;
+  $('focus-arc').setAttribute('stroke-dashoffset',String(100*(1-fraction)));
+  $('clock').parentElement.classList.toggle('ticking',running);
+  setText($('focus-phase'),ringing ? 'TIME’S UP' : running ? 'REMAINING' : finished ? 'COMPLETE' : 'READY');
+  const finish = running ? new Date(ui.data.focus_end*1000) : new Date(Date.now()+ui.minutes*60000);
+  setText($('focus-detail'),finished ? 'Session finished' : (running ? 'Ends at ' : 'Finish by ') +
+    finish.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
   $('focus-status').textContent = ringing ? 'Focus alarm ringing'
     : running ? 'Focus session running' : finished ? 'Focus session complete' : 'Choose a study block';
   $('focus-start').textContent = ringing ? 'Stop alarm' : running ? 'End focus' : 'Start focus';
@@ -302,6 +336,7 @@ function renderStudy(progress = ui.data.study) {
     return box;
   });
   $('study-days').replaceChildren(...columns);
+  renderHours(progress);
   const rows = progress.recent.map((session) => {
     const row = element('div', 'row study-session');
     const caption = element('div', 'item');
@@ -316,9 +351,13 @@ function renderStudy(progress = ui.data.study) {
 }
 function setView(view) {
   ui.view = view;
+  const focus = view === 'focus';
+  $('board').classList.toggle('focus-view',focus);
+  $('focus-log').hidden = !focus;
+  (focus ? $('focus-log') : document.querySelector('.study-card')).append($('session-block'));
   $('hero').hidden = view !== 'overview';
   $('view-title').hidden = view === 'overview';
-  $('view-title').textContent = titles[view] || '';
+  $('view-title').textContent = focus ? 'Focus' : titles[view] || '';
   $('board').classList.toggle('single', view !== 'overview');
   $('task-filters').hidden = view !== 'tasks';
   all('nav [data-view]').forEach((button) => {
@@ -440,16 +479,20 @@ async function refresh() {
     if (!response.ok) throw new Error('Dashboard is unavailable.');
     const data = await response.json();
     const first = !ui.data.token;
-    if (first || data.focus_end !== ui.data.focus_end) ui.minutes = data.focus_minutes;
-    const changed = first || JSON.stringify([data.tasks,data.colleges]) !== JSON.stringify([ui.data.tasks,ui.data.colleges]);
+    if (first || data.focus_end !== ui.data.focus_end) {
+      ui.minutes = data.focus_minutes;
+      ui.chosenDuration = false;
+    }
+    const tasksChanged = first || JSON.stringify(data.tasks) !== JSON.stringify(ui.data.tasks);
+    const collegesChanged = first || JSON.stringify(data.colleges) !== JSON.stringify(ui.data.colleges);
     const studyChanged = first || JSON.stringify([data.study,data.study_revision]) !==
       JSON.stringify([ui.data.study,ui.data.study_revision]);
     const reconnected = data.token !== ui.data.token;
     ui.data = {...data,rain:ui.data.rain};
     rememberPlaylist(data.rain);
     ui.offline = false;
-    if (reconnected) reportPresence();
-    if (changed) renderRecords();
+    if (reconnected) { voiceFallback = false; reportPresence(); }
+    if (tasksChanged || collegesChanged) renderRecords(tasksChanged,collegesChanged);
     if (studyChanged) updateStudyHistory();
     renderGmail();
   } catch { ui.offline = true; }
@@ -722,7 +765,7 @@ all('[data-view]').forEach((button) => button.onclick = () => setView(button.dat
 all('[data-add]').forEach((button) => button.onclick = () => showEditor(button.dataset.add));
 all('[data-dismiss]').forEach((button) => button.onclick = () => $('editor').close());
 all('[data-command]').forEach((button) => button.onclick = () => perform({action:'command',command:button.dataset.command}));
-all('[data-minutes]').forEach((button) => button.onclick = () => { ui.minutes = Number(button.dataset.minutes); renderClock(); });
+all('[data-minutes]').forEach((button) => button.onclick = () => { ui.minutes = Number(button.dataset.minutes); ui.chosenDuration = true; renderClock(); });
 all('[data-filter]').forEach((button) => button.onclick = () => {
   ui.filter = button.dataset.filter;
   renderRecords();
@@ -796,6 +839,32 @@ window.addEventListener('pageshow', () => reportPresence());
 window.addEventListener('pagehide', () => reportPresence(false));
 refresh();
 setInterval(() => { if (document.visibilityState === 'visible') reportPresence(true); },2000);
+// Older running services serve the new dashboard before they restart.
+let voiceFallback = false, pollingVoice = false, nextVoiceCheck = 0;
+async function pollVoice() {
+  if (document.hidden || ui.view !== 'overview' || pollingVoice || ui.offline ||
+      performance.now() < nextVoiceCheck) return;
+  pollingVoice = true;
+  try {
+    const response = await fetch(voiceFallback ? '/api/state' : '/api/voice',{cache:'no-store'});
+    if (response.status === 404) {
+      voiceFallback = true;
+      return;
+    }
+    if (!response.ok) return;
+    const {voice} = await response.json();
+    if (voice !== ui.data.voice && typeof voice === 'string') {
+      ui.data.voice = voice;
+      renderStatus();
+    }
+  } catch {
+    // The full workspace refresh handles disconnections.
+  } finally {
+    pollingVoice = false;
+    if (voiceFallback) nextVoiceCheck = performance.now()+750;
+  }
+}
+setInterval(pollVoice,350);
 setInterval(() => { if (!ui.busy) refresh(); },3000);
 setInterval(renderClock,450);
 setInterval(renderRoutineClock,450);

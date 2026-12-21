@@ -17,6 +17,26 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 
 ## Screenshots
 
+### My Workspace
+
+Overview shows your next deadline, a running focus timer, tasks due today, and how many college applications are at each stage. The **Journal** shortcut lets you pick up an unfinished draft without showing its contents.
+
+![Overview with an active countdown, sample tasks, application deadlines and study sessions](docs/screenshots/workspace-overview.png)
+
+| Say “Hey Jarvis” | Track applications |
+| --- | --- |
+| [![Listening indicator with expanding rings and a waveform](docs/screenshots/voice-listening.png)](docs/screenshots/voice-listening.png) | [![Fictional schools with stage counts and early round deadlines](docs/screenshots/applications.png)](docs/screenshots/applications.png) |
+
+The waveform indicates when Jarvis is listening for a command. It does not measure microphone volume. The overview respects the reduced motion setting on your device.
+
+### Focus and tasks
+
+Choose **Previous week** or select a date in the calendar. The graph and recent sessions show the same Monday–Sunday week. Select a bar to see the time logged that day. The daily average includes all seven days.
+
+| Focus timer and daily study hours | Task progress and due dates |
+| --- | --- |
+| [![Running focus countdown and sample weekly graph](docs/screenshots/focus-and-progress.png)](docs/screenshots/focus-and-progress.png) | [![Open tasks and the completion bar](docs/screenshots/tasks.png)](docs/screenshots/tasks.png) |
+
 ### Screen Tutor
 
 Say **“Hey Jarvis, solve this”** with a problem in front of you. Here Jarvis adds 9 to both sides of a sample equation, then shows the result on a number line.
@@ -31,7 +51,7 @@ Open **Solver**, paste a screenshot and choose **Solve step by step**. Click **E
 
 | Worked solution | Follow-up conversation |
 | --- | --- |
-| [![Sample equation in My Workspace with three steps and an Explain button for each](docs/screenshots/problem-solver.png)](docs/screenshots/problem-solver.png) | [![The student asks Jarvis to explain step one and verify the answer](docs/screenshots/solver-follow-up.png)](docs/screenshots/solver-follow-up.png) |
+| [![Sample equation in My Workspace with three steps and an Explain button for each](docs/screenshots/problem-solver.png)](docs/screenshots/problem-solver.png) | [![The student asks why the first step subtracts five](docs/screenshots/solver-follow-up.png)](docs/screenshots/solver-follow-up.png) |
 
 ### Automatic playlist pausing
 
@@ -41,17 +61,11 @@ The same demo track pauses at 0:42 when a browser starts playing sound. Choose *
 | --- | --- |
 | [![Playlist with Paused while other audio plays and Stay paused visible](docs/screenshots/playlist-paused.png)](docs/screenshots/playlist-paused.png) | [![Playlist playing again from the same position](docs/screenshots/playlist-resumed.png)](docs/screenshots/playlist-resumed.png) |
 
-### My Workspace
-
-![My Workspace overview with the clock, task list, college deadlines, and study progress](docs/screenshots/workspace-overview.png)
-
-| Focus timer and study progress | Tasks |
-| --- | --- |
-| ![Running focus countdown and sample study progress](docs/screenshots/focus-and-progress.png) | ![Tasks view with Open, All, and Completed filters](docs/screenshots/tasks.png) |
-
 | Add media from My Workspace | Video behind the workspace |
 | --- | --- |
 | ![Playlist after adding an audio file and a video, with the Add media button visible](docs/screenshots/add-media-playlist.png) | ![Workspace cards and controls over a playing background video](docs/screenshots/background-video.png) |
+
+### Study calendar and routines
 
 ![Yearly study calendar with weekly sessions, streaks, and the reminder control](docs/screenshots/study-calendar-streaks.png)
 
@@ -63,6 +77,10 @@ The same demo track pauses at 0:42 when a browser starts playing sound. Choose *
 | --- | --- |
 | ![Enabled prayer switch, sample prayer log, seven-day totals, and Qur’an verse](docs/screenshots/prayer-log.png) | ![Workspace prayer alert with a Stop adhan button](docs/screenshots/prayer-adhan-alert.png) |
 
+### Journal
+
+Open **Journal** under Tasks on Overview or use the floating notebook button. Save a note privately or ask Jarvis to update your tasks. In this example, the student finishes two of three assignments.
+
 | Floating notebook on Overview | Plan an afternoon |
 | --- | --- |
 | ![Notebook icon in the bottom-right corner of My Workspace](docs/screenshots/notebook-overview.png) | ![Sample journal entry with three tasks created and a reply from Jarvis](docs/screenshots/notebook-planning.png) |
@@ -71,7 +89,7 @@ The same demo track pauses at 0:42 when a browser starts playing sound. Choose *
 | --- | --- |
 | ![Sample check-in that completes two tasks and leaves one open](docs/screenshots/notebook-check-in.png) | ![Tasks view shows both completed and open tasks and the floating notebook icon](docs/screenshots/notebook-tasks.png) |
 
-The screenshots use sample records and demo media.
+The screenshots use fictional records, demo media, and simulated voice, audio, and solver responses.
 
 See the [system architecture, voice command, and focus alarm diagrams](docs/architecture.md).
 

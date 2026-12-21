@@ -116,6 +116,7 @@ function getNotebookDraft() {
 
 function rememberNotebookDraft() {
   const body = $('notebook-text').value;
+  showJournalHint(body);
   if (body !== notebookUi.draft.body) notebookUi.draft = {body,request:crypto.randomUUID()};
   try {
     localStorage.setItem(notebookStorageKey,JSON.stringify(notebookUi.draft));
@@ -210,6 +211,7 @@ async function submitNotebook(event) {
   try {
     const result = await send({action:'notebook_save',body,request_id:request,update_tasks:update});
     notebookUi.draft = {body:'',request:crypto.randomUUID()};
+    showJournalHint('');
     try { localStorage.removeItem(notebookStorageKey); } catch { /* The in-memory draft was cleared. */ }
     displayNotebookEntry(result.entry);
     flash('',false,status);
@@ -222,8 +224,16 @@ async function submitNotebook(event) {
   }
 }
 
+function showJournalHint(body) {
+  const count = body.trim() ? body.trim().split(/\s+/).length : 0;
+  setText($('journal-hint'),count ? 'Continue draft · ' + count + (count === 1 ? ' word' : ' words')
+    : 'Turn a note into tasks or check in on your day');
+}
+
 function bindNotebook() {
   notebookUi.draft = getNotebookDraft();
+  showJournalHint(notebookUi.draft.body);
+  $('journal-shortcut').onclick = () => $('notebook-open').click();
   bindNotebookLauncher(() => {
     if (!notebookUi.busy) displayNotebookEntry(null);
     $('notebook').showModal();

@@ -55,8 +55,9 @@
         <div class="next"><span>UP NEXT</span><p id="next-item">Add a task or an application deadline to get started.</p></div>
       </div>
       <div class="voice-panel">
-        <div class="orb" id="orb" aria-hidden="true"><div class="orbit outer"></div><div class="orbit middle"></div><div class="orbit inner"></div><div class="core"></div></div>
-        <strong id="voice-status">Connecting</strong><p id="voice-prompt">Say “Hey Jarvis”</p>
+        <div class="orb" id="orb" aria-hidden="true"><div class="orbit outer"></div><div class="orbit middle"></div><div class="orbit inner"></div><div class="core"></div>
+          <div class="signal"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+        <strong id="voice-status" role="status">Connecting</strong><p id="voice-prompt">Say “Hey Jarvis”</p>
         <button class="button subtle" id="voice-toggle" type="button">Pause microphone</button>
       </div>
     </section>
@@ -114,19 +115,38 @@
       </section>
       <section class="card task-card" id="tasks-panel" data-panel="tasks">
         <div class="card-head"><div><h2>Tasks</h2><p id="task-count">Your priorities</p></div><button class="button subtle" type="button" data-add="task">＋ Add task</button></div>
+        <div class="task-meter">
+          <div class="meter-line"><span id="task-done"></span><span id="task-due"></span></div>
+          <div class="meter-track"><div id="task-fill"></div></div>
+        </div>
         <div id="task-filters" class="filters" aria-label="Task filter" hidden>
           <button type="button" data-filter="open" aria-pressed="true">Open</button><button type="button" data-filter="all" aria-pressed="false">All</button><button type="button" data-filter="done" aria-pressed="false">Completed</button>
         </div>
         <div id="task-list" class="records"></div>
         <button class="text-button" type="button" data-view="tasks">View all tasks <span aria-hidden="true">→</span></button>
+        <button type="button" id="journal-shortcut">
+          <span class="notebook-icon" aria-hidden="true"></span>
+          <span><strong>Journal</strong><small id="journal-hint">Turn a note into tasks or check in on your day</small></span>
+          <span aria-hidden="true">↗</span>
+        </button>
       </section>
       <section class="card focus-card" data-panel="focus">
         <div class="card-head"><div><h2>Focus timer</h2><p id="focus-status">Choose a study block</p></div><span class="mini-icon" aria-hidden="true">◷</span></div>
-        <div class="clock" id="clock">25:00</div>
+        <div class="focus-dial">
+          <svg class="focus-extra" viewBox="0 0 280 280" aria-hidden="true">
+            <circle cx="140" cy="140" r="131" pathLength="360" stroke-dasharray="1 5" stroke-width="7" stroke="#646464"/>
+            <circle cx="140" cy="140" r="117" stroke="#303030" stroke-width="4"/>
+            <circle id="focus-arc" cx="140" cy="140" r="117" pathLength="100" stroke-dasharray="100" stroke-linecap="round" stroke="#f5f5f5" stroke-width="4" transform="rotate(-90 140 140)"/>
+          </svg>
+          <span class="focus-extra" id="focus-phase"></span>
+          <div class="clock" id="clock">25:00</div>
+          <span class="focus-extra" id="focus-detail"></span>
+        </div>
         <div class="focus-actions"><div class="presets" aria-label="Focus length"><button type="button" data-minutes="25">25</button><button type="button" data-minutes="45">45</button><button type="button" data-minutes="60">60</button></div><button type="button" id="focus-start" class="button primary">Start focus</button></div>
       </section>
       <section class="card college-card" id="college-panel" data-panel="colleges">
         <div class="card-head"><div><h2>College applications</h2><p id="college-count">School, deadlines, and application stages</p></div><button class="button subtle" type="button" data-add="college">＋ Add college</button></div>
+        <div id="application-summary" aria-label="Applications by stage"></div>
         <div id="college-list" class="records"></div>
         <button class="text-button" type="button" data-view="colleges">View all applications <span aria-hidden="true">→</span></button>
       </section>
@@ -146,9 +166,17 @@
           <div><strong id="study-tasks">0</strong><small>Study tasks done</small></div>
         </div>
         <div id="study-days" class="study-days" aria-label="Study time by day"></div>
-        <h3>Recent sessions</h3>
-        <div id="study-history" class="records"></div>
+        <div id="hours-plot" class="focus-extra" role="group" aria-label="Study hours by day">
+          <div class="hours-head"><h3>Daily study hours</h3><span id="hours-mean"></span></div>
+          <div id="hours-grid"></div>
+          <p id="hours-detail" aria-live="polite"></p>
+        </div>
+        <div id="session-block">
+          <h3>Recent sessions</h3>
+          <div id="study-history" class="records"></div>
+        </div>
       </section>
+      <section class="card" id="focus-log" hidden aria-label="Weekly study sessions"></section>
       <section class="card calendar-card" data-panel="calendar" aria-label="Study calendar">
         <div class="card-head">
           <div><h2>Study calendar</h2><p id="study-year-total">Study days in the selected year</p></div>

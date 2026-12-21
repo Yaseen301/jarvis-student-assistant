@@ -155,3 +155,54 @@ function bindStudyHistory() {
     }
   };
 }
+
+function renderHours(progress) {
+  const grid = $('hours-grid'), days = progress.daily;
+  const key = JSON.stringify(days);
+  if (grid.dataset.week === key) return;
+  grid.dataset.week = key;
+  const peak = Math.max(...days.map(d => d.seconds));
+  const scale = peak <= 3600 ? 900 : peak <= 7200 ? 1800 : Math.ceil(peak/14400)*3600;
+  const active = days.filter(d => d.seconds > 0).length;
+  $('hours-mean').textContent = active + ' of 7 days · ' + shortDuration(progress.seconds/7) + ' daily average';
+  const lines = element('div','hours-lines');
+  lines.setAttribute('aria-hidden','true');
+  for (let n=4;n>=0;n--) lines.append(element('span','',n*scale/3600+'h'));
+  const chart = element('div','hours-columns');
+  const summary = peak ? 'Peak day · ' + days.filter(d => d.seconds===peak).map(d =>
+    studyDate(d.day).toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})).join(', ') +
+    ' · ' + shortDuration(peak) : 'No study time logged for this week.';
+  $('hours-detail').textContent = summary;
+  const today = new Date();
+  today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
+  const stamp = today.toISOString().slice(0,10);
+  days.forEach(({day,seconds},i) => {
+    const date = studyDate(day);
+    const name = date.toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'});
+    const button = element('button','hours-day');
+    button.type='button';
+    const future = day>stamp && !seconds;
+    const amount = future ? 'Upcoming' : shortDuration(seconds);
+    const description = name + ', ' + studyDateLabel.format(date) + ' · ' + amount;
+    button.setAttribute('aria-label',description);
+    button.setAttribute('aria-pressed','false');
+    button.title=description;
+    if (day===stamp) button.classList.add('is-today');
+    if (future) button.classList.add('future');
+    const track = element('span','hours-track');
+    const bar = element('span','hours-fill');
+    bar.style.height = seconds ? Math.max(1,seconds/(4*scale)*100)+'%' : '0';
+    bar.style.animationDelay = i*55+'ms';
+    if (peak && seconds===peak) bar.classList.add('peak');
+    const value = element('span','hours-value',future ? '–' : amount);
+    track.append(bar,value);
+    button.append(track,element('span','hours-name',name),element('span','hours-date',String(date.getUTCDate())));
+    button.onclick = () => {
+      const selected = button.getAttribute('aria-pressed') !== 'true';
+      chart.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(selected && b === button)));
+      $('hours-detail').textContent = selected ? description : summary;
+    };
+    chart.append(button);
+  });
+  grid.replaceChildren(lines,chart);
+}

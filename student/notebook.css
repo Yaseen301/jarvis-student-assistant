@@ -44,3 +44,13 @@
   #notebook-text { padding-left:33px; background-position:left top,left 16px; }
   .notebook-actions .routine-actions { gap:6px; }
 }
+
+@media(prefers-reduced-motion:no-preference) {
+  .notebook-icon { transform-origin:left center; transition:transform .26s; }
+  :is(.notebook-launcher:not(.dragging),#journal-shortcut):hover .notebook-icon { transform:perspective(80px) rotateY(-24deg) rotate(-8deg); }
+  .notebook-dialog[open] { animation:open-journal .32s cubic-bezier(.2,.8,.25,1); }
+  .notebook-response:not([hidden]),#notebook-changes li { animation:focus-in .32s ease-out backwards; }
+  #notebook-changes li:nth-child(2) { animation-delay:.08s; }
+  #notebook-changes li:nth-child(n+3) { animation-delay:.16s; }
+}
+@keyframes open-journal { from { opacity:0; transform:perspective(900px) translateY(18px) rotateX(-7deg) scale(.97); } }

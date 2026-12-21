@@ -890,6 +890,8 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                                                                   query.get("week", [None])[0]))
                 except ValueError as error:
                     return self.send_json(400, {"error": str(error)})
+            if path == "/api/voice":
+                return self.send_json(200, {"voice": assistant.dashboard_status})
             if path == "/api/state":
                 return self.send_json(200, {**plan.snapshot(), "voice": assistant.dashboard_status,
                                             "token": token, "last_action_ms": assistant.last_action_ms,
