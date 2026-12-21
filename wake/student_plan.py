@@ -264,6 +264,8 @@ def focus_minutes(duration):
 
 
 def duration_text(seconds):
+    if 0 < seconds < 60:
+        return f"{seconds} seconds"
     hours, minutes = divmod(seconds // 60, 60)
     parts = []
     if hours:
@@ -330,6 +332,14 @@ class StudentPlan:
             db.execute("BEGIN IMMEDIATE")
             if "completed_at" not in {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}:
                 db.execute("ALTER TABLE tasks ADD COLUMN completed_at INTEGER")
+            if "focus_key" not in {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}:
+                db.execute("ALTER TABLE tasks ADD COLUMN focus_key TEXT")
+                db.execute("UPDATE tasks SET focus_key=hex(randomblob(16))")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS assign_focus_key AFTER INSERT ON tasks
+                BEGIN UPDATE tasks SET focus_key=hex(randomblob(16)) WHERE id=NEW.id; END""")
+            if "task_key" not in {row["name"] for row in db.execute("PRAGMA table_info(study_sessions)")}:
+                db.execute("ALTER TABLE study_sessions ADD COLUMN task_key TEXT")
+            db.execute("CREATE TABLE IF NOT EXISTS focus_target (task_key TEXT PRIMARY KEY, title TEXT NOT NULL)")
             college_columns = {row["name"] for row in db.execute("PRAGMA table_info(colleges)")}
             for column, default in COLLEGE_COLUMNS.items():
                 if column not in college_columns:
@@ -362,9 +372,11 @@ class StudentPlan:
                         upcoming["ends_at"] if upcoming else float("inf"))
             colleges.sort(key=college_priority)
             settings = {row["key"]: row["value"] for row in db.execute("SELECT * FROM settings")}
+            target = db.execute("SELECT * FROM focus_target").fetchone()
             study = self.study_progress(db)
             last_session = db.execute("SELECT COALESCE(MAX(id), 0) FROM study_sessions").fetchone()[0]
         return {"tasks": tasks, "colleges": colleges, "focus_end": settings.get("focus_end", 0),
+                "focus_target": dict(target) if target else None,
                 "focus_minutes": settings.get("focus_minutes", 25),
                 "focus_alarm_end": settings.get("focus_alarm_end", 0), "study": study,
                 "study_revision": [last_session, reminder_settings(settings)]}
@@ -431,14 +443,17 @@ class StudentPlan:
     @staticmethod
     def save_timer(db, started, ended):
         elapsed = ended - started
-        if elapsed < 60:
+        target = db.execute("SELECT * FROM focus_target").fetchone()
+        if elapsed < (1 if target else 60):
             return 0
-        db.execute("INSERT INTO study_sessions(subject,seconds,ended_at,source) VALUES(?,?,?,?)",
-                   ("Focus session", elapsed, ended, "timer"))
+        db.execute("INSERT INTO study_sessions(subject,seconds,ended_at,source,task_key) VALUES(?,?,?,?,?)",
+                   (target["title"] if target else "Focus session", elapsed, ended, "timer",
+                    target["task_key"] if target else None))
         return elapsed
 
     def finish_focus_timer(self, db, started, ended):
         elapsed = self.save_timer(db, started, ended)
+        db.execute("DELETE FROM focus_target")
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('focus_alarm_end',?)", (ended,))
         return elapsed
 
@@ -597,7 +612,27 @@ class StudentPlan:
             values = (int(time.time()), int(record_id)) if action == "task_toggle" else (int(record_id),)
             db.execute(statements[action], values)
 
-    def focus(self, minutes, *, log_elapsed=True):
+    def set_panel_task(self, key, done):
+        """Commit a checkmark and any linked timer together, even after a concurrent edit."""
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            now = int(time.time())
+            changed = db.execute("UPDATE tasks SET done=?,completed_at=? WHERE focus_key=? AND done<>?",
+                                 (done, now if done else None, key, done))
+            if not changed.rowcount or not done or not db.execute(
+                    "SELECT 1 FROM focus_target WHERE task_key=?", (key,)).fetchone():
+                return
+            settings = dict(db.execute("SELECT key,value FROM settings"))
+            start, end = settings.get("focus_started",0), settings.get("focus_end",0)
+            if start and end:
+                if end <= now:
+                    self.finish_focus_timer(db, start, end)
+                else:
+                    self.save_timer(db, start, now)
+                db.execute("UPDATE settings SET value=0 WHERE key IN ('focus_started','focus_end')")
+            db.execute("DELETE FROM focus_target")
+
+    def focus(self, minutes, *, log_elapsed=True, task_key=None, expected_end=None):
         if type(minutes) is not int or not 0 <= minutes <= FOCUS_LIMIT:
             raise ValueError(f"Choose a focus duration from 1 to {FOCUS_LIMIT} minutes.")
         now = int(time.time())
@@ -605,12 +640,21 @@ class StudentPlan:
             db.execute("BEGIN IMMEDIATE")
             settings = {row["key"]: row["value"] for row in db.execute("SELECT * FROM settings")}
             started, ended = settings.get("focus_started", 0), settings.get("focus_end", 0)
+            if expected_end is not None and (ended != expected_end or settings.get("focus_alarm_end")
+                    or (minutes and started and ended > now)):
+                raise ValueError("Timer changed. Check the current session.")
             elapsed = 0
             if started and ended:
                 if ended <= now:
                     elapsed = self.finish_focus_timer(db, started, ended)
                 elif log_elapsed:
                     elapsed = self.save_timer(db, started, now)
+            db.execute("DELETE FROM focus_target")
+            if minutes and task_key is not None:
+                if not isinstance(task_key, str) or not db.execute(
+                    "INSERT INTO focus_target SELECT focus_key,title FROM tasks WHERE focus_key=? AND done=0",
+                    (task_key,)).rowcount:
+                    raise ValueError("Choose an open task before starting focus.")
             values = [("focus_end", now + minutes * 60 if minutes else 0),
                       ("focus_started", now if minutes else 0)]
             if minutes:
@@ -619,6 +663,22 @@ class StudentPlan:
             return elapsed
 
     def start_focus(self, duration):
+        match = re.fullmatch(r"(?:on )?(.+?) for (.+)", duration or "")
+        if match:
+            title, length = match.groups()
+            minutes = focus_minutes(length)
+            def normalized(value):
+                return " ".join(re.findall(r"\w+", value.casefold()))
+            name = normalized(title)
+            tasks = [task for task in self.snapshot()["tasks"] if not task["done"]]
+            matches = [t for t in tasks if normalized(t["title"]) == name]
+            if not matches and name:
+                matches = [t for t in tasks if f" {name} " in f" {normalized(t['title'])} "]
+            if len(matches) != 1:
+                raise ValueError("Please use the exact name of one open task, or choose it in Focus.")
+            task = matches[0]
+            self.focus(minutes, task_key=task["focus_key"])
+            return f"Focusing on {task['title']} for {duration_text(minutes * 60)}."
         minutes = focus_minutes(duration) if duration else 25
         self.focus(minutes)
         return f"Starting a focus timer for {duration_text(minutes * 60)}."
@@ -955,7 +1015,7 @@ def serve(plan, assistant, port=PORT, *, autostart=True, gmail=None, presence=No
                     message = "Study session logged."
                 elif action == "focus":
                     minutes = data.get("minutes")
-                    elapsed = plan.focus(minutes)
+                    elapsed = plan.focus(minutes, task_key=data.get("task_key"))
                     message = ("Focus started." if minutes else
                                f"Focus ended. Logged {duration_text(elapsed)}." if elapsed else "Focus stopped.")
                 elif action == "focus_alarm_dismiss":

@@ -14,6 +14,10 @@ $env:OPENJARVIS_CONFIG = Join-Path $jarvisRoot 'OpenJarvis.toml'
 $env:OLLAMA_MODELS = Join-Path $jarvisRuntime 'models\ollama'
 $env:OLLAMA_NO_CLOUD = '1'
 $env:PYTHONUTF8 = '1'
+$profileFile = Join-Path $jarvisRuntime 'display-name.txt'
+if (Test-Path -LiteralPath $profileFile -PathType Leaf) {
+    $env:JARVIS_DISPLAY_NAME = ([string](Get-Content -LiteralPath $profileFile -Raw -Encoding UTF8)).Trim()
+}
 
 function Find-JarvisOllama {
     param([string]$RequestedPath)

@@ -148,6 +148,10 @@
           <div class="clock" id="clock">25:00</div>
           <span class="focus-extra" id="focus-detail"></span>
         </div>
+        <div class="focus-options">
+          <label>Focus on<select id="focus-task"><option value="">General study</option></select></label>
+          <label>Minutes<input id="focus-length" type="number" min="1" max="180" required value="25"></label>
+        </div>
         <div class="focus-actions"><div class="presets" aria-label="Focus length"><button type="button" data-minutes="25">25</button><button type="button" data-minutes="45">45</button><button type="button" data-minutes="60">60</button></div><button type="button" id="focus-start" class="button primary">Start focus</button></div>
       </section>
       <section class="card college-card" id="college-panel" data-panel="colleges">
@@ -181,6 +185,7 @@
           <div id="hours-grid"></div>
           <p id="hours-detail" aria-live="polite"></p>
         </div>
+        <section id="task-times"><h3>Time by task</h3><div id="task-totals"></div></section>
         <div id="session-block">
           <h3>Recent sessions</h3>
           <div id="study-history" class="records"></div>

@@ -174,6 +174,9 @@ class FloatingPanel:
         self.bindings = []
         self.entry = tk.Entry(self.menu, bg="#202024", fg=TEXT, insertbackground=TEXT,
                               relief="flat", font=("Segoe UI", -16), bd=0)
+        self.minutes = tk.Entry(self.menu,bg="#29292f",fg=TEXT,insertbackground=TEXT,
+                                justify="center",relief="flat",font=("Segoe UI Semibold",-16))
+        self.set_minutes(25)
         self.entry.bind("<Return>", self.submit)
         self.popup.bind("<Escape>", lambda _: self.hide_menu())
         self.popup.bind("<FocusOut>", self.check_focus)
@@ -276,6 +279,106 @@ class FloatingPanel:
         except sqlite3.Error:
             return "Open My Workspace to see your tasks."
 
+    def load_tasks(self):
+        state = self.assistant.plan.snapshot()
+        today = time.localtime()[:3]
+        rows = [t for t in state["tasks"] if not t["done"] or
+                (t["completed_at"] and time.localtime(t["completed_at"])[:3] == today)]
+        target = state["focus_target"] or {}
+        rows.sort(key=lambda t: ({"High":0,"Normal":1,"Low":2}.get(t["priority"],1),
+                                 t["due"] or "9999", -t["id"]))
+        return rows, state["focus_end"], state["focus_alarm_end"], target
+
+    def show_tasks(self, page=0):
+        try:
+            self.task_state = self.load_tasks()
+        except sqlite3.Error:
+            self.root.bell()
+            return
+        self.page = max(0,min(page,(len(self.task_state[0])-1)//5))
+        self.task_poll = time.monotonic()+1.5
+        self.open_panel("tasks")
+
+    def set_minutes(self, value):
+        self.minutes.delete(0,"end")
+        self.minutes.insert(0,str(value))
+
+    def task_action(self, key=None, done=None):
+        plan = self.assistant.plan
+        try:
+            if done is not None:
+                plan.set_panel_task(key,done)
+            elif key:
+                value = self.minutes.get().strip()
+                if not value.isdecimal() or len(value)>3 or not 1 <= int(value) <= 180:
+                    self.menu.itemconfigure(self.hint,text="Enter 1–180 minutes, then click Focus.")
+                    self.minutes.focus_set()
+                    self.minutes.selection_range(0,"end")
+                    return
+                plan.focus(int(value), task_key=key, expected_end=self.task_state[1])
+            else:
+                plan.focus(0, expected_end=self.task_state[1])
+            self.update_timer(int(time.time()))
+            self.show_tasks(self.page)
+        except (ValueError,sqlite3.Error):
+            self.show_tasks(self.page)
+            self.menu.itemconfigure(self.hint,text="Couldn’t apply that change. Check and retry.")
+
+    def draw_tasks(self):
+        c = self.menu
+        self.task_clock = None
+        rows, end, alarm, target = self.task_state
+        running = end > time.time()
+        def label(x,y,text,size=13,color=TEXT):
+            return c.create_text(x,y,anchor="w",text=text,fill=color,font=("Segoe UI Semibold",-size))
+        label(18,28,"Daily tasks",19)
+        label(134,29,f"{sum(not t['done'] for t in rows)} open",13,MUTED)
+        self.button(265,11,56,"Ask",lambda:self.open_panel("command"))
+        self.button(327,11,35,"×",self.hide_menu)
+        if not rows:
+            label(20,131,"No tasks yet.",17)
+            label(20,161,"Use Ask and type “Add a task called review notes”.",13,MUTED)
+        for index,t in enumerate(rows[self.page*5:self.page*5+5]):
+            y = 54+index*54
+            key, done = t["focus_key"],bool(t["done"])
+            active = running and key == target.get("task_key")
+            c.create_line(18,y,362,y,fill="#303036")
+            self.button(18,y+10,34,"✓" if done else "○",
+                        lambda k=key,d=done:self.task_action(k,not d),done)
+            name = label(63,y+17,"",14,MUTED if done else TEXT)
+            self.fit(name,t["title"],284)
+            if done:
+                c.itemconfigure(name,font=("Segoe UI",-14,"overstrike"))
+            detail = "Done today" if done else "In focus" if active else t["category"]
+            if t["due"] and not done:
+                detail += "  ·  Due " + t["due"]
+            label(63,y+36,detail,12,MUTED)
+            if not running and not alarm and not done:
+                self.button(292,y+10,70,"Focus",lambda k=key:self.task_action(k),True)
+            elif active:
+                label(298,y+27,"Active",13)
+        c.create_line(18,325,362,325,fill="#38383e")
+        self.hint = label(18,345,"",12,MUTED)
+        if alarm:
+            self.fit(self.hint,"Focus session finished")
+            self.button(18,364,344,"Stop alarm",self.dismiss_alarm,True)
+        elif running:
+            self.fit(self.hint,target.get("title","General study"))
+            self.task_clock = label(19,381,countdown(end,time.time()),21)
+            self.button(209,364,153,"End focus",self.task_action,True)
+        else:
+            self.fit(self.hint,"Choose minutes, then click Focus beside a task.")
+            for i,n in enumerate((25,45,60)):
+                self.button(18+i*57,364,51,str(n),lambda v=n:self.set_minutes(v))
+            self.minutes.place(x=202,y=364,width=77,height=34)
+            label(289,380,"min",13,MUTED)
+        if self.page:
+            self.button(18,412,93,"‹ Previous",lambda:self.show_tasks(self.page-1))
+        c.create_text(190,429,text=f"{self.page+1} / {max(1,(len(rows)+4)//5)}",
+                      fill=MUTED,font=("Segoe UI",-13))
+        if (self.page+1)*5 < len(rows):
+            self.button(269,412,93,"Next ›",lambda:self.show_tasks(self.page+1))
+
     def open_panel(self, mode):
         from PIL import Image, ImageDraw, ImageTk
         self.cancel_hide()
@@ -286,9 +389,14 @@ class FloatingPanel:
             self.root.after_cancel(self.animation)
             self.animation = None
         opening = not self.mode
+        leaving_tasks = self.mode == "tasks" and mode != "tasks"
         self.mode = mode
+        if mode == "tasks":
+            self.timer.withdraw()
+        elif leaving_tasks and self.timer_visible and self.shown:
+            show_floating(self.timer)
         self.menu_visible = True
-        self.popup_size = w,h = (380, {"hover":132,"command":112,"settings":404}[mode])
+        self.popup_size = w,h = (380, {"hover":132,"command":112,"settings":404,"tasks":460}[mode])
         self.place()
         c = self.menu
         for binding in self.bindings:
@@ -296,16 +404,19 @@ class FloatingPanel:
         self.bindings.clear()
         c.delete("all")
         self.entry.place_forget()
+        self.minutes.place_forget()
         c.configure(width=w,height=h,cursor="")
         surface = Image.new("RGBA",(w*3,h*3))
         draw = ImageDraw.Draw(surface)
         draw.rounded_rectangle((2,2,w*3-3,h*3-3),54,"#101013","#595960",3)
-        if mode != "hover":
+        if mode in ("command","settings"):
             draw.rounded_rectangle((48,136,1092,282),36,"#202024","#55555c",3)
         c.photo = ImageTk.PhotoImage(surface.resize((w,h),Image.Resampling.LANCZOS))
         c.create_image(0,0,anchor="nw",image=c.photo)
         self.status = c.create_text(358,24,anchor="e",fill=MUTED,font=("Segoe UI",-12))
-        if mode == "hover":
+        if mode == "tasks":
+            self.draw_tasks()
+        elif mode == "hover":
             hour = time.localtime().tm_hour
             greeting = "Morning" if hour < 12 else "Afternoon" if hour < 18 else "Evening"
             name = os.environ.get("JARVIS_DISPLAY_NAME","").strip()[:12]
@@ -313,14 +424,17 @@ class FloatingPanel:
                           fill=TEXT,font=("Segoe UI Semibold",-19))
             self.summary = c.create_text(20,56,anchor="w",fill="#d0d0d4",font=("Segoe UI",-15))
             self.fit(self.summary,self.refresh_summary())
-            self.button(18,82,169,"My Workspace  ↗",self.return_to_workspace,True)
-            self.button(195,82,167,"Type a command",lambda: self.open_panel("command"))
+            self.button(18,82,99,"Tasks",self.show_tasks,True)
+            self.button(124,82,83,"Ask",lambda:self.open_panel("command"))
+            self.button(214,82,148,"My Workspace  ↗",self.return_to_workspace)
         else:
             self.reply = c.create_text(20,24,anchor="w",text="Ask Jarvis" if not self.busy else "Working…",
                                        fill=TEXT,font=("Segoe UI Semibold",-15))
             self.entry.place(x=29,y=55,width=238,height=29)
             self.button(273,53,38,"→",self.submit,True)
             self.button(317,53,37,"•••",lambda: self.open_panel("command" if mode=="settings" else "settings"))
+            if mode == "command":
+                self.button(289,6,72,"Tasks",self.show_tasks)
             if mode == "settings":
                 self.button(18,109,169,"Free",lambda:self.switch("island",False),not self.island)
                 self.button(195,109,167,"Island",lambda:self.switch("island",True),self.island)
@@ -350,7 +464,7 @@ class FloatingPanel:
         self.popup.geometry(f"+{self.px}+{self.py}")
         self.popup.deiconify()
         if mode != "hover":
-            self.entry.focus_force()
+            (self.menu if mode=="tasks" else self.entry).focus_force()
         if opening and self.settings["motion"]:
             start = time.monotonic()
             def fade():
@@ -378,16 +492,16 @@ class FloatingPanel:
             self.button(18,148+i*42,344,text,lambda t=text:choose(t))
         self.button(18,316,344,"←   Settings",lambda:self.open_panel("settings"))
 
-    def fit(self, item, text):
+    def fit(self, item, text, limit=360):
         text = " ".join(str(text).split())[:300]
         self.menu.itemconfigure(item,text=text)
-        while text and self.menu.bbox(item)[2] > 360:
+        while text and self.menu.bbox(item)[2] > limit:
             text = text[:-1]
             self.menu.itemconfigure(item,text=text+"…")
 
     def check_focus(self, _event):
         def check():
-            if self.mode in ("command","settings") and self.popup.focus_displayof() is None:
+            if self.mode in ("command","settings","tasks") and self.popup.focus_displayof() is None:
                 self.hide_menu()
         self.root.after(100,check)
 
@@ -444,6 +558,8 @@ class FloatingPanel:
 
     def hide_menu(self):
         self.cancel_hide()
+        if self.mode == "tasks" and self.shown and self.timer_visible:
+            show_floating(self.timer)
         self.menu_visible = False
         self.mode = None
         if self.fading:
@@ -511,7 +627,7 @@ class FloatingPanel:
         if moved:
             self.free_anchor = self.anchor
             self.persist(x=self.anchor[0],y=self.anchor[1])
-        elif self.mode in ("command","settings"):
+        elif self.mode in ("command","settings","tasks"):
             self.hide_menu()
         else:
             self.open_panel("command")
@@ -537,7 +653,7 @@ class FloatingPanel:
         pw,ph = self.popup_size
         px = x+(w-pw)//2
         py = y+h+self.gap if y+h+self.gap+ph <= area.bottom else y-ph-self.gap
-        if not self.island and (not self.timer_visible or py < area.top):
+        if not self.island and (self.mode == "tasks" or not self.timer_visible or py < area.top):
             px = x-pw-self.gap if x-pw-self.gap >= area.left else x+w+self.gap
             py = y+(h-ph)//2
         self.px = max(area.left+4,min(px,area.right-pw-4))
@@ -579,7 +695,7 @@ class FloatingPanel:
             self.timer_visible = running
             if self.mode:
                 self.place()
-            if running and self.shown:
+            if running and self.shown and self.mode != "tasks":
                 show_floating(self.timer)
             else:
                 self.timer.withdraw()
@@ -614,7 +730,7 @@ class FloatingPanel:
             result = self.results.get()
             self.busy = False
             if self.mode in ("command","settings"):
-                self.fit(self.reply,result)
+                self.fit(self.reply,result,282 if self.mode=="command" else 360)
             if self.settings["cues"]:
                 winsound.MessageBeep()
 
@@ -624,6 +740,16 @@ class FloatingPanel:
             return
         self.update_timer(int(time.time()))
         self.update_alarm()
+        if self.mode == "tasks":
+            if self.task_clock and self.task_state[1] > time.time():
+                self.menu.itemconfigure(self.task_clock,text=countdown(self.task_state[1],time.time()))
+            if time.monotonic() >= self.task_poll:
+                self.task_poll = time.monotonic()+1.5
+                try:
+                    if self.load_tasks() != self.task_state:
+                        self.show_tasks(self.page)
+                except sqlite3.Error:
+                    pass
         visible = (not self.assistant.panel_hidden.is_set()
                    and self.assistant.tutor.current is None
                    and not self.assistant.workspace_presence.visible()

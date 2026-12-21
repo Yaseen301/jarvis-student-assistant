@@ -2,6 +2,17 @@
 
 Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Workspace** to capture ideas, organize tasks, track study time and college applications, and check your Gmail inbox.
 
+## Install on Windows
+
+**[Download the ZIP](https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/heads/main.zip)** · **[Beginner's guide and troubleshooting](INSTALL.md)**
+
+1. On a Windows 10 or 11 x64 PC, right-click the downloaded ZIP and choose **Extract All**. Keep the extracted folder.
+2. Open the folder inside it and double-click **Install.cmd**. Setup offers to install missing tools and downloads the models.
+3. Enter your nickname, choose whether to include AI answers and automatic startup, then type **Y** to install. Wait for **Ready**.
+4. Say **“Hey Jarvis, open my workspace.”** Next time, use the **Jarvis Workspace** desktop shortcut.
+
+Jarvis uses your microphone and can run commands on your PC. Review the [installer](Install.ps1) before running it. Gmail is optional.
+
 ## What you can do
 
 - **Get help with a problem.** Say “Hey Jarvis, solve this” to see and hear a worked example over your active window. Or paste a screenshot in **Solver** and ask follow-up questions.
@@ -19,7 +30,7 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 
 ### Floating Jarvis
 
-Minimize or close My Workspace to see the floating **J**. Hover for your next task, click to type a command, or drag the icon to move it. Press **Enter** to run a command and **Esc** to close the panel.
+Minimize or close My Workspace to see the floating **J**. Hover and select **Tasks** for the daily list, click the icon to type a command, or drag the icon to move it. Press **Enter** to run a command and **Esc** to close the panel.
 
 | Hover for a quick preview | Click to start a timer |
 | --- | --- |
@@ -32,6 +43,24 @@ Right-click the icon or choose **•••** to open settings. **Island** docks 
 | ![Island with a live timer and controls for task previews, motion, sound and the microphone](docs/screenshots/float-island.png) | ![Choose a sample command to edit before running it](docs/screenshots/float-examples.png) |
 
 Turn off **Task preview** to keep task titles out of the hover card. **Sound cues** plays a tone when a typed command returns. The microphone switch uses the same pause control as the tray menu. If you hide the icon, use **Show floating panel** in the Jarvis tray menu to restore it.
+
+### Focus on a task
+
+Hover over **J** and choose **Tasks**. Pick 25, 45 or 60 minutes, or type a whole number from 1 to 180. Choose **Focus** beside an open task. The timer stays visible when you close the panel.
+
+| 1. Choose the task and minutes | 2. Watch the countdown | 3. Check off the task |
+| --- | --- | --- |
+| [![Daily tasks and a custom 37-minute duration](docs/screenshots/task-panel.png)](docs/screenshots/task-panel.png) | [![Review kinematics is active with an End focus button](docs/screenshots/task-running.png)](docs/screenshots/task-running.png) | [![The completed task stays crossed out today](docs/screenshots/task-complete.png)](docs/screenshots/task-complete.png) |
+
+**End focus** saves elapsed time and leaves the task open. Checking the active task in the floating panel saves elapsed time and marks it complete. Check it again to reopen it. The previous session stays logged.
+
+In My Workspace, choose **Focus** beside a task, edit **Minutes**, then choose **Start focus**. Or say **“Hey Jarvis, start a focus timer on review kinematics for 37 minutes.”** Use the name of an open task.
+
+| Choose a task in My Workspace | See the weekly breakdown |
+| --- | --- |
+| [![Task selector and custom minutes before starting](docs/screenshots/task-setup.png)](docs/screenshots/task-setup.png) | [![Time by task combines two mechanics sessions into 47 minutes](docs/screenshots/focus-and-progress.png)](docs/screenshots/focus-and-progress.png) |
+
+**Study progress → Time by task** combines finished sessions for the selected week. General study and manually logged time still count toward the overall total.
 
 ### My Workspace
 
@@ -53,9 +82,7 @@ The **Daily list** shows open tasks and anything you completed today. Check a ta
 
 Choose **Previous week** or select a date in the calendar. The graph and recent sessions show the same Monday–Sunday week. Select a bar to see the time logged that day. The daily average includes all seven days.
 
-| Focus timer and daily study hours | Task progress and due dates |
-| --- | --- |
-| [![Running focus countdown and sample weekly graph](docs/screenshots/focus-and-progress.png)](docs/screenshots/focus-and-progress.png) | [![Daily list with animated checkmarks and completion times](docs/screenshots/tasks.png)](docs/screenshots/tasks.png) |
+![Daily list with Focus buttons and completed tasks](docs/screenshots/tasks.png)
 
 ### Screen Tutor
 
@@ -127,7 +154,7 @@ The screenshots use fictional records, demo media, and simulated voice, audio, a
 
 See the [system architecture, voice command, and focus alarm diagrams](docs/architecture.md).
 
-## Set up on Windows
+## Manual setup for experienced users
 
 Use Windows 10 or 11 (x64) with a microphone, 64-bit [Python 3.12](https://www.python.org/downloads/windows/) with Tkinter, [Git for Windows](https://git-scm.com/install/windows), and [Ollama](https://ollama.com/download/windows) for study answers and the general agent. Setup uses your internet connection to install packages and download the voice and study models. Clone the repo onto the drive where you want these files and your workspace data to live.
 

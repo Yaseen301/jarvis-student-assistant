@@ -58,6 +58,19 @@ function record(type, data) {
     remove.setAttribute('aria-label','Remove task ' + title);
     edit.onclick = () => showEditor('task',data);
     remove.onclick = () => removeRecord('task',data);
+    if (!data.done) {
+      const focus = element('button','task-focus','Focus');
+      focus.setAttribute('aria-label','Focus on ' + title);
+      focus.onclick = () => {
+        if (ui.data.focus_end > Date.now()/1000 || ui.data.focus_alarm_end)
+          return flash('End the current timer or dismiss the alarm first.');
+        setView('focus');
+        $('focus-task').value = data.focus_key;
+        $('focus-length').focus();
+        $('focus-length').select();
+      };
+      actions.append(focus);
+    }
     actions.append(edit,remove);
     row.append(actions);
   }
@@ -339,6 +352,23 @@ function renderClock() {
   const seconds = running ? remaining : finished ? 0 : ui.minutes*60;
   $('clock').textContent = [Math.floor(seconds/60),seconds%60].map((n) => String(n).padStart(2,'0')).join(':');
   const ringing = ui.data.focus_alarm_end > 0;
+  const picker = $('focus-task'), length = $('focus-length');
+  const target = ui.data.focus_target;
+  const available = ui.data.tasks.filter(task => !task.done);
+  const options = available.map(task => [task.focus_key,task.title]);
+  if (target && !available.some(t => t.focus_key === target.task_key))
+    options.push([target.task_key,target.title]);
+  const signature = JSON.stringify(options);
+  if (ui.optionKey !== signature) {
+    const choice = picker.value;
+    picker.replaceChildren(new Option('General study',''), ...options.map(([key,title]) => new Option(title,key)));
+    picker.value = options.some(([key]) => key === choice) ? choice : '';
+    ui.optionKey = signature;
+  }
+  if (running) picker.value = target?.task_key || '';
+  picker.disabled = length.disabled = running || ringing;
+  if (running && length.valueAsNumber !== ui.minutes) length.value = ui.minutes;
+  $('focus-start').disabled = !running && !ringing && !length.validity.valid;
   const fraction = running ? Math.min(1,remaining / (60*ui.data.focus_minutes)) : finished ? 0 : 1;
   $('focus-arc').setAttribute('stroke-dashoffset',String(100*(1-fraction)));
   $('clock').parentElement.classList.toggle('ticking',running);
@@ -346,7 +376,7 @@ function renderClock() {
   const finish = running ? new Date(ui.data.focus_end*1000) : new Date(Date.now()+ui.minutes*60000);
   setText($('focus-detail'),finished ? 'Session finished' : (running ? 'Ends at ' : 'Finish by ') +
     finish.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
-  $('focus-status').textContent = ringing ? 'Focus alarm ringing'
+  $('focus-status').textContent = running && target ? 'Focusing on ' + target.title : ringing ? 'Focus alarm ringing'
     : running ? 'Focus session running' : finished ? 'Focus session complete' : 'Choose a study block';
   $('focus-start').textContent = ringing ? 'Stop alarm' : running ? 'End focus' : 'Start focus';
   all('[data-minutes]').forEach((button) => {
@@ -384,6 +414,28 @@ function renderStudy(progress = ui.data.study) {
   });
   $('study-days').replaceChildren(...columns);
   renderHours(progress);
+  const totals = new Map();
+  for (const session of progress.recent) {
+    if (!session.task_key) continue;
+    const entry = totals.get(session.task_key) || {title:ui.data.tasks.find(t => t.focus_key === session.task_key)?.title || session.subject,seconds:0,count:0};
+    entry.seconds += session.seconds;
+    entry.count++;
+    totals.set(session.task_key,entry);
+  }
+  const breakdown = [...totals.values()].sort((a,b) => b.seconds-a.seconds).map(entry => {
+    const row = element('div','time-row');
+    const bar = element('progress');
+    bar.max = progress.seconds;
+    bar.value = entry.seconds;
+    bar.setAttribute('aria-label',entry.title + ' share of weekly study time');
+    const seconds = entry.seconds%60;
+    const duration = [entry.seconds>=60 ? shortDuration(entry.seconds) : '',seconds ? seconds+'s' : ''].filter(Boolean).join(' ');
+    row.append(element('strong','',entry.title),element('span','',duration),bar,
+      element('small','',entry.count + (entry.count===1?' session':' sessions')));
+    return row;
+  });
+  $('task-totals').replaceChildren(...(breakdown.length ? breakdown :
+    [element('p','routine-muted','Choose a task before starting focus. Its time will appear here when the session ends.')]));
   const rows = progress.recent.map((session) => {
     const row = element('div', 'row study-session');
     const caption = element('div', 'item');
@@ -537,6 +589,7 @@ async function refresh() {
     const first = !ui.data.token;
     if (first || data.focus_end !== ui.data.focus_end) {
       ui.minutes = data.focus_minutes;
+      $('focus-length').value = ui.minutes;
       ui.chosenDuration = false;
     }
     const tasksChanged = first || JSON.stringify(data.tasks) !== JSON.stringify(ui.data.tasks);
@@ -553,7 +606,7 @@ async function refresh() {
     ui.offline = false;
     if (reconnected) { voiceFallback = false; reportPresence(); }
     if (tasksChanged || collegesChanged) renderRecords(tasksChanged,collegesChanged);
-    if (studyChanged) updateStudyHistory();
+    if (studyChanged || tasksChanged) updateStudyHistory();
     renderGmail();
   } catch { ui.offline = true; }
   renderStatus();
@@ -833,7 +886,7 @@ all('[data-view]').forEach((button) => button.onclick = () => setView(button.dat
 all('[data-add]').forEach((button) => button.onclick = () => showEditor(button.dataset.add));
 all('[data-dismiss]').forEach((button) => button.onclick = () => $('editor').close());
 all('[data-command]').forEach((button) => button.onclick = () => perform({action:'command',command:button.dataset.command}));
-all('[data-minutes]').forEach((button) => button.onclick = () => { ui.minutes = Number(button.dataset.minutes); ui.chosenDuration = true; renderClock(); });
+all('[data-minutes]').forEach((button) => button.onclick = () => { ui.minutes = Number(button.dataset.minutes); $('focus-length').value = ui.minutes; ui.chosenDuration = true; renderClock(); });
 all('[data-filter]').forEach((button) => button.onclick = () => {
   ui.filter = button.dataset.filter;
   renderRecords();
@@ -854,10 +907,18 @@ $('command-form').onsubmit = (event) => {
   const command = $('command-input').value.trim();
   if (command) perform({action:'command',command});
 };
+$('focus-length').oninput = () => {
+  const length = $('focus-length');
+  if (length.validity.valid) {
+    ui.minutes = length.valueAsNumber;
+    ui.chosenDuration = true;
+  }
+  renderClock();
+};
 $('focus-start').onclick = () => {
   const deadline = ui.data.focus_alarm_end;
   return perform(deadline ? {action:'focus_alarm_dismiss',deadline}
-    : {action:'focus',minutes:ui.data.focus_end > Date.now()/1000 ? 0 : ui.minutes});
+    : {action:'focus',task_key:$('focus-task').value || null,minutes:ui.data.focus_end > Date.now()/1000 ? 0 : ui.minutes});
 };
 $('voice-toggle').onclick = () => perform({action:'toggle_voice'});
 $('editor-form').onsubmit = async (event) => {
