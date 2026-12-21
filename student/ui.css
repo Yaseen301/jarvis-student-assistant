@@ -454,3 +454,121 @@ body.video-background::before {
 @media(prefers-reduced-motion:reduce) {
   .hero *, .hero *::before, .hero *::after, .board *, .board *::before { animation:none!important; transition:none!important; }
 }
+
+/* Daily lists and section controls */
+.board.single:not(.focus-view) .card {
+  padding:clamp(16px,2.1vw,32px); border-radius:18px;
+  background-image:radial-gradient(ellipse at 85% 0%,#ffffff07,transparent 60%);
+  animation:focus-in .36s ease-out backwards;
+}
+.board.single .card-head h2 { font-size:21px; }
+.section-tools,.filters { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:16px 0; font-size:13px; color:#ccc; }
+.section-tools { justify-content:space-between; }
+.board:not(.single) #school-tools { display:none; }
+.panel-search,#school-scope,.single .filters button {
+  background:#191919; border:1px solid #414141; border-radius:9px;
+  padding:9px 13px; color:#ddd; font:13px "Segoe UI",sans-serif;
+}
+.panel-search { width:min(100%,265px); margin-left:auto; }
+.panel-search::placeholder { color:#aaa; }
+.single .filters button[aria-pressed=true] { background:#e5e5e5; color:#111; }
+.single :is(.task-row,.college-row,.rain-track,.prayer-row) { padding:15px; border-radius:12px; }
+.single .records { gap:9px; }
+.single .item strong { font-size:16px; }
+.single .item small,.single .task-actions button,.single .tag { font-size:12px; }
+.single .task-actions button { padding:6px 10px; border-radius:7px; }
+.single .task-row { gap:13px; }
+.single .check { border-radius:50%; width:22px; height:22px; }
+.task-row.retained { animation:none; }
+.board:not(.single) #task-list { max-height:340px; overflow-y:auto; padding-right:4px; }
+.task-row.done .item strong {
+  display:inline; text-decoration:none; box-decoration-break:clone; -webkit-box-decoration-break:clone;
+  background:linear-gradient(#ddd,#ddd) left 56% / 100% 1.5px no-repeat;
+}
+.task-row.done .check { color:#111; background:#ddd; }
+.just-finished .item strong { animation:draw-strike .5s .1s cubic-bezier(.25,.75,.25,1) backwards; }
+.just-finished .check { animation:stamp .46s ease-out backwards; }
+@keyframes draw-strike { from { background-size:0 1.5px; color:#fff; } }
+@keyframes stamp { 0% { transform:scale(.65); } 55% { transform:scale(1.18); box-shadow:0 0 0 6px #ffffff12; } }
+.single .college-row { gap:8px 16px; border:1px solid #ffffff09; }
+.single .application-clock { padding:12px 16px; border-radius:12px; }
+.single .application-countdown { font-size:20px; font-variant-numeric:tabular-nums; }
+.single .application-links { margin-top:4px; }
+.single .application-link { text-decoration:none; border-bottom:1px solid #888; }
+.single .college-row:hover .application-clock { border-color:#888; }
+.single .application-round { font-size:12px; }
+.single :is(button,.rain-track,.prayer-row,.mail-links a), nav button, .shortcuts button {
+  transition:transform .2s ease,background-color .22s,border-color .22s,box-shadow .2s;
+}
+.single .button:enabled:hover,.single .filters button:hover,.mail-links a:hover { transform:translateY(-2px); box-shadow:0 5px 15px #0003; }
+.single .button:enabled:active { transform:scale(.97); }
+nav button:hover,.shortcuts button:hover,.single .rain-track:hover { transform:translateX(3px); }
+:is(#editor,.meditation-session)[open],#solve-steps li,#solve-chat p,.prayer-row,.rain-list li,.mail-links a {
+  animation:focus-in .4s ease-out backwards;
+}
+:is(.prayer-row,.rain-list li,#solve-steps li,.mail-links a):nth-child(2) { animation-delay:.06s; }
+:is(.prayer-row,.rain-list li,#solve-steps li,.mail-links a):nth-child(n+3) { animation-delay:.12s; }
+#step-tools { justify-content:flex-start; }
+#step-mode[aria-pressed=true] { background:#333; }
+#solve-drop { transition:border-color .25s,background-color .25s; }
+#solve-steps li:hover .solve-number { box-shadow:0 0 0 5px #ffffff10; }
+#solve-steps .solve-number { transition:box-shadow .25s; }
+.rain-art { display:grid; place-items:center; border-radius:17px; }
+.rain-art::before {
+  content:""; width:78%; aspect-ratio:1; border-radius:50%; box-shadow:0 5px 15px #0007;
+  background:radial-gradient(circle,#161616 5%,#ddd 6% 20%,transparent 21%),
+    conic-gradient(#0000,#fff3 12%,#0000 30% 50%,#fff3 62%,#0000 80%),
+    repeating-radial-gradient(#111 0 2px,#272727 3px 4px);
+  animation:focus-turn 5s linear infinite paused;
+}
+.playing .rain-art::before { animation-play-state:running; }
+.playing .rain-track[aria-current=true] { background:linear-gradient(110deg,#ffffff16,#ffffff04); border-color:#888; }
+.rain-track span:nth-child(2) { overflow-wrap:anywhere; }
+#library-size,#meditation-finish { font-weight:600; color:white; }
+.single .gmail-card { max-width:850px; }
+#gmail-email { overflow-wrap:anywhere; }
+.mail-queries { margin:24px 0; border-block:1px solid var(--line); padding:23px 0; }
+.mail-queries h3 { margin:0 0 5px; }
+.mail-queries p { font-size:13px; color:var(--mute); }
+.mail-links { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+.mail-links a { flex:1 1 155px; padding:20px 14px; color:white; text-decoration:none;
+  border:1px solid #404040; border-radius:12px; background:linear-gradient(120deg,#ffffff09,transparent); font-size:14px; }
+.mail-links a:hover { border-color:#888; }
+.meditation-intro { position:relative; isolation:isolate; }
+.breath-orbit { position:absolute; width:min(26%,224px); aspect-ratio:1; right:4%; top:50%; transform:translateY(-50%); z-index:-1; }
+.breath-orbit i { position:absolute; inset:0; border-radius:50%; border:1px solid #ffffff50;
+  background:radial-gradient(circle,#ffffff14,transparent 68%); animation:breathe 5s ease-in-out infinite alternate; }
+.breath-orbit i:nth-child(2) { inset:12%; animation-delay:-.55s; }
+.breath-orbit i:last-child { inset:26%; animation-delay:-1.1s; background:radial-gradient(circle,#fff9,transparent 65%); }
+@keyframes breathe { from { transform:scale(.72); opacity:.55; } to { transform:scale(1); opacity:1; } }
+.meditation-center { position:relative; isolation:isolate; }
+.meditation-center::before { content:""; position:absolute; inset:-15% 0; border-radius:50%; z-index:-1;
+  background:radial-gradient(ellipse,#ffffff0c,transparent 70%); animation:breathe 5s ease-in-out infinite alternate; }
+.single .routine-stats div { border-radius:12px; padding:16px; background:#ffffff08; }
+.single .routine-stats strong { font-size:25px; }
+.prayer-until small { display:block; color:#ccc; font-size:12px; }
+#prayer-countdown { font:600 28px Consolas,monospace; font-variant-numeric:tabular-nums; }
+.prayer-row.logged { background:linear-gradient(110deg,#ffffff10,transparent); }
+.prayer-row.logged strong::before { content:"✓ "; }
+.prayer-row:hover { border-color:#666; }
+@media(max-width:1200px) { .breath-orbit { width:18%; right:0; top:32%; } }
+@media(max-width:970px) {
+  .breath-orbit { display:none; }
+  .panel-search { width:100%; }
+  .rain-controls { grid-template-columns:minmax(0,1fr); }
+  .rain-volume { grid-column:auto; justify-self:end; }
+}
+@media(max-width:570px) {
+  .single .college-row { grid-template-columns:minmax(0,1fr); }
+  .single .application-clock { grid-area:auto; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+  .single .application-countdown { font-size:16px; }
+  .single .filters button { padding:7px 10px; }
+  .single .routine-stats div { padding:9px; }
+  .single .task-row { gap:8px; padding:12px; }
+  .single .rain-track { padding:10px; }
+  .single .task-actions button { padding:5px 8px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .board.single *, .board.single *::before, nav button, .shortcuts button,
+  .meditation-center::before,#editor[open],.meditation-session[open] { animation:none!important; transition:none!important; }
+}

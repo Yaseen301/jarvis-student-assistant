@@ -255,8 +255,8 @@ function bindNotebook() {
   $('notebook-more').onclick = () => fetchNotebookHistory(true);
   $('notebook-view-tasks').onclick = () => {
     $('notebook').close();
-    const taskFilter = notebookUi.selected?.result.changes.some(change => change.kind === 'Completed');
-    ui.filter = taskFilter ? 'all' : 'open';
+    ui.filter = 'daily';
+    $('task-search').value = '';
     setView('tasks');
   };
 }

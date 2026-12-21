@@ -102,7 +102,12 @@
           </div>
           <div id="solve-work" hidden>
             <p id="solve-problem"></p>
-            <ol id="solve-steps"></ol>
+            <div class="section-tools" id="step-tools">
+               <button type="button" class="button subtle" id="step-mode" aria-pressed="false">One step at a time</button>
+               <button type="button" class="button subtle" id="step-back" hidden>Previous</button>
+               <button type="button" class="button primary" id="step-next" hidden>Next step</button>
+             </div>
+             <ol id="solve-steps"></ol>
             <div id="solve-chat" role="log" aria-label="Follow-up conversation"></div>
           </div>
           <p id="solve-status" role="status" hidden></p>
@@ -120,9 +125,10 @@
           <div class="meter-track"><div id="task-fill"></div></div>
         </div>
         <div id="task-filters" class="filters" aria-label="Task filter" hidden>
-          <button type="button" data-filter="open" aria-pressed="true">Open</button><button type="button" data-filter="all" aria-pressed="false">All</button><button type="button" data-filter="done" aria-pressed="false">Completed</button>
-        </div>
-        <div id="task-list" class="records"></div>
+          <button type="button" data-filter="daily" aria-pressed="true">Daily list</button><button type="button" data-filter="all" aria-pressed="false">All</button><button type="button" data-filter="done" aria-pressed="false">Completed</button>
+          <input type="search" class="panel-search" id="task-search" placeholder="Find a task or category" aria-label="Find a task or category">
+         </div>
+         <div id="task-list" class="records"></div>
         <button class="text-button" type="button" data-view="tasks">View all tasks <span aria-hidden="true">→</span></button>
         <button type="button" id="journal-shortcut">
           <span class="notebook-icon" aria-hidden="true"></span>
@@ -147,7 +153,11 @@
       <section class="card college-card" id="college-panel" data-panel="colleges">
         <div class="card-head"><div><h2>College applications</h2><p id="college-count">School, deadlines, and application stages</p></div><button class="button subtle" type="button" data-add="college">＋ Add college</button></div>
         <div id="application-summary" aria-label="Applications by stage"></div>
-        <div id="college-list" class="records"></div>
+        <div class="section-tools" id="school-tools">
+           <select id="school-scope" aria-label="Filter applications"><option value="all">All applications</option><option value="active">In progress</option><option value="soon">Due within 30 days</option><option value="closed">Submitted or decided</option></select>
+           <input type="search" class="panel-search" id="school-search" placeholder="Find a school or program" aria-label="Find a school or program">
+         </div>
+         <div id="college-list" class="records"></div>
         <button class="text-button" type="button" data-view="colleges">View all applications <span aria-hidden="true">→</span></button>
       </section>
       <section class="card study-card" data-panel="progress">
@@ -209,10 +219,12 @@
         </div>
         <div class="rain-controls">
           <div class="playlist-transport">
+             <button type="button" class="button subtle" id="track-prev" aria-label="Previous track" title="Previous track">|◀</button>
             <button type="button" id="rain-play" class="button primary" disabled>
               <span id="rain-play-symbol" aria-hidden="true">▶</span><span id="rain-play-label">Play</span>
             </button>
-            <button type="button" id="playlist-stop" class="button subtle" disabled>Stop</button>
+            <button type="button" class="button subtle" id="track-next" aria-label="Next track" title="Next track">▶|</button>
+             <button type="button" id="playlist-stop" class="button subtle" disabled>Stop</button>
           </div>
           <div class="rain-timeline">
             <span id="rain-elapsed">0:00</span>
@@ -221,13 +233,18 @@
           </div>
           <label class="rain-volume">Volume <input type="range" id="rain-volume" min="0" max="100" value="35" disabled></label>
         </div>
-        <ul id="rain-list" class="rain-list" aria-label="Tracks"></ul>
+        <div class="section-tools">
+           <span id="library-size"></span>
+           <input type="search" class="panel-search" id="track-search" placeholder="Find audio or video" aria-label="Find audio or video">
+         </div>
+         <ul id="rain-list" class="rain-list" aria-label="Tracks"></ul>
         <p id="rain-feedback" class="feedback" aria-live="polite" hidden></p>
       </section>
       <section class="card meditation-card" data-panel="meditate" aria-label="Meditation setup" hidden>
         <div class="meditation-intro">
           <div><h2>Take a quiet moment</h2><p>Close your eyes and let your breath set the pace.</p></div>
-          <form id="meditation-form" class="meditation-form">
+          <div class="breath-orbit" aria-hidden="true"><i></i><i></i><i></i></div>
+           <form id="meditation-form" class="meditation-form">
             <div class="routine-actions" role="group" aria-label="Meditation presets">
               <button type="button" class="button subtle" data-meditation-minutes="5" aria-pressed="true">5 min</button>
               <button type="button" class="button subtle" data-meditation-minutes="10" aria-pressed="false">10 min</button>
@@ -238,7 +255,8 @@
             <button type="submit" class="button primary" id="meditation-start" disabled>Start meditation</button>
           </form>
         </div>
-        <div class="study-stats routine-stats" aria-label="Meditation streak">
+        <div class="section-tools"><span id="meditation-finish"></span><span id="meditation-last"></span></div>
+         <div class="study-stats routine-stats" aria-label="Meditation streak">
           <div><strong id="meditation-streak">0</strong><small>Current streak · days</small></div>
           <div><strong id="meditation-longest">0</strong><small>Longest streak · days</small></div>
           <div><strong id="meditation-days">0</strong><small>Days meditated</small></div>
@@ -255,20 +273,23 @@
         <div id="prayer-content" hidden>
           <div class="prayer-upcoming">
             <div><p id="next-prayer-label" class="routine-muted">Next prayer</p><strong id="next-prayer-name">—</strong><span id="next-prayer-time"></span></div>
-            <div class="routine-actions">
-              <label class="routine-field">City <select id="prayer-city" aria-label="Prayer city"></select></label>
+            <div class="prayer-until"><small>Starts in</small><strong id="prayer-countdown"></strong></div>
+             <div class="routine-actions">
+               <label class="routine-field">City <select id="prayer-city" aria-label="Prayer city"></select></label>
               <button type="button" class="button subtle" id="adhan-preview">Preview adhan</button>
             </div>
           </div>
           <div class="prayer-log-head">
             <h2>Daily prayer log</h2>
             <div class="routine-actions">
-              <button type="button" class="button subtle" id="prayer-previous" aria-label="Previous day">‹</button>
+              <button type="button" class="button subtle" id="prayer-today">Today</button>
+               <button type="button" class="button subtle" id="prayer-previous" aria-label="Previous day">‹</button>
               <input type="date" id="prayer-date" aria-label="Prayer log date">
               <button type="button" class="button subtle" id="prayer-next" aria-label="Next day">›</button>
             </div>
           </div>
-          <ul id="prayer-list" class="prayer-list" aria-label="Five daily prayers"></ul>
+          <p id="prayer-total" class="routine-muted"></p>
+           <ul id="prayer-list" class="prayer-list" aria-label="Five daily prayers"></ul>
           <h2 class="prayer-consistency">Last 7 days</h2>
           <div class="study-stats routine-stats" aria-label="Prayer consistency for the last seven days">
             <div><strong id="prayed-count">0</strong><small>Prayed on time</small></div>
@@ -297,6 +318,15 @@
           </div>
         </form>
         <div id="gmail-connected" hidden>
+           <div class="mail-queries">
+             <h3>Find in Gmail</h3>
+             <p>Open a filtered view in your browser.</p>
+             <div class="mail-links">
+               <a data-query="in:inbox is:unread" target="_blank" rel="noopener noreferrer">Unread inbox ↗</a>
+               <a data-query="{admissions scholarship application}" target="_blank" rel="noopener noreferrer">College mail ↗</a>
+               <a data-query="has:attachment newer_than:30d" target="_blank" rel="noopener noreferrer">Recent attachments ↗</a>
+             </div>
+           </div>
           <div class="gmail-actions">
             <button class="button primary" type="button" data-command="Check my Gmail">Check unread emails</button>
             <button class="button subtle" type="button" id="gmail-disconnect">Disconnect</button>

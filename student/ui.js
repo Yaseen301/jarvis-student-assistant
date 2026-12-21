@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const all = (selector) => [...document.querySelectorAll(selector)];
 const ui = {data:{tasks:[], colleges:[], focus_end:0, focus_alarm_end:0, focus_minutes:25, voice:'connecting'},
-  view:'overview', filter:'open', minutes:25, editor:null, busy:false, offline:true};
+  view:'overview', filter:'daily', minutes:25, editor:null, busy:false, offline:true};
 const presence = {tab:crypto.randomUUID(), sequence:0};
 const titles = {tasks:'Tasks', colleges:'College applications', focus:'Focus timer', meditate:'Meditate',
   prayer:'Prayer', rain:'Playlist', gmail:'Gmail', solver:'Problem solver'};
@@ -32,10 +32,13 @@ function record(type, data) {
   const task = type === 'task';
   const title = task ? data.title : data.school;
   const label = task ? data.priority : data.stage;
-  const meta = [task ? data.category : data.program, data.due ? 'Due ' + prettyDate(data.due)
+  const completed = task && data.done && data.completed_at ? new Date(data.completed_at*1000) : null;
+  const meta = [task ? data.category : data.program, completed ?
+    'Completed ' + completed.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) : data.due ? 'Due ' + prettyDate(data.due)
     : task ? '' : 'No deadline set'].filter(Boolean).join(' · ');
   const row = element('div','row' + (task ? ' task-row' : '') + (data.done ? ' done' : ''));
   if (task) {
+    row.dataset.taskId = data.id;
     const toggle = element('button','check',data.done ? '✓' : '');
     toggle.setAttribute('aria-label',data.done ? 'Mark task open' : 'Complete task');
     toggle.setAttribute('aria-pressed',String(Boolean(data.done)));
@@ -147,13 +150,24 @@ function renderApplicationClocks() {
     : open[0]?.title || 'Add a task or an application deadline to get started.');
 }
 
-function renderOverviewStats(open) {
-  const total = ui.data.tasks.length;
+// Keep the daily list in priority and due-date order as checkmarks change.
+function dailyOrder(a,b) {
+  const priority = {High:0,Normal:1,Low:2};
+  return priority[a.priority] - priority[b.priority] ||
+    (a.due || '9999-12-31').localeCompare(b.due || '9999-12-31') || b.id - a.id;
+}
+
+function finishedToday(task, now = new Date()) {
+  return task.done && task.completed_at && new Date(task.completed_at*1000).toDateString() === now.toDateString();
+}
+
+function renderOverviewStats(open, finished) {
+  const total = open.length + finished;
   const now = new Date();
   const today = new Date(now - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
   const due = open.filter(task => task.due === today).length;
   const overdue = open.filter(task => task.due && task.due < today).length;
-  setText($('task-done'), (total-open.length) + ' of ' + total + ' complete');
+  setText($('task-done'), finished + ' completed today');
   setText($('task-due'), (overdue ? overdue + ' overdue · ' : '') + due + ' due today');
   $('task-fill').style.transform = 'scaleX(' + (total ? (total-open.length)/total : 0) + ')';
   const groups = ['Planning','Researching','Preparing','Submitted','Decided'];
@@ -171,21 +185,53 @@ function renderRecords(tasksChanged = true, collegesChanged = true) {
     filter.setAttribute('aria-pressed',String(filter.dataset.filter === ui.filter));
   }
   const open = ui.data.tasks.filter((item) => !item.done);
-  renderOverviewStats(open);
-  $('task-count').textContent = open.length + (open.length === 1 ? ' open task' : ' open tasks');
-  let tasks = open;
-  if (ui.view === 'overview') tasks = open.slice(0,3);
-  else if (ui.filter === 'all') tasks = ui.data.tasks;
-  else if (ui.filter === 'done') tasks = ui.data.tasks.filter((item) => item.done);
-  if (tasksChanged) $('task-list').replaceChildren(...(tasks.length ? tasks.map((item) => record('task',item)) : [
-    empty(ui.filter === 'done' && ui.view === 'tasks' ? 'No completed tasks yet' : 'Your task list is clear',
-      'Add an assignment, a study block, or an application task.')
-  ]));
-  const colleges = ui.view === 'overview' ? ui.data.colleges.slice(0,5) : ui.data.colleges;
+  const today = new Date();
+  const finished = ui.data.tasks.filter(task => finishedToday(task,today))
+    .sort((a,b) => b.completed_at - a.completed_at);
+  renderOverviewStats(open,finished.length);
+  setText($('task-count'),open.length + (open.length === 1 ? ' open task' : ' open tasks'));
+  if (tasksChanged) {
+    const overview = ui.view === 'overview';
+    const query = overview ? '' : $('task-search').value.trim().toLowerCase();
+    let tasks = overview ? [...open.slice(0,3), ...finished] : [...open, ...finished];
+    if (overview || ui.filter === 'daily') tasks.sort(dailyOrder);
+    if (!overview && ui.filter === 'all') tasks = ui.data.tasks;
+    if (!overview && ui.filter === 'done') tasks = ui.data.tasks.filter(item => item.done)
+      .sort((a,b) => b.completed_at - a.completed_at);
+    if (query) tasks = tasks.filter(task => (task.title+' '+task.category).toLowerCase().includes(query));
+    const existing = new Set(all('#task-list [data-task-id]').map(row => row.dataset.taskId));
+    const focused = document.activeElement.closest('#task-list .check')?.parentElement.dataset.taskId;
+    const rows = tasks.map(item => {
+      const row = record('task',item);
+      if (existing.has(String(item.id))) row.classList.add('retained');
+      if (item.done && ui.newCompletions?.has(item.id)) row.classList.add('just-finished');
+      return row;
+    });
+    ui.newCompletions = null;
+    if (!rows.length) rows.push(query ? empty('No matching tasks','Try a different title or category.') :
+      empty(ui.filter === 'done' && !overview ? 'No completed tasks yet' : 'Your task list is clear',
+        'Add an assignment, a study block, or an application task.'));
+    $('task-list').replaceChildren(...rows);
+    if (focused) rows.find(row => row.dataset.taskId === focused)?.querySelector('.check')?.focus({preventScroll:true});
+  }
+  let colleges = ui.view === 'overview' ? ui.data.colleges.slice(0,5) : ui.data.colleges;
+  if (ui.view === 'colleges') {
+    const query = $('school-search').value.trim().toLowerCase();
+    const scope = $('school-scope').value;
+    const now = Date.now()/1000;
+    colleges = colleges.filter(item => {
+      const closed = closedApplications.has(item.stage);
+      const due = activeDeadline(item,now).next?.ends_at;
+      return (item.school+' '+item.program).toLowerCase().includes(query)
+        && (scope === 'all' || (scope === 'closed' && closed) || (scope === 'active' && !closed)
+          || (scope === 'soon' && !closed && due <= now + 30*86400));
+    });
+  }
   $('college-count').textContent = ui.data.colleges.length
     ? ui.data.colleges.length + (ui.data.colleges.length === 1 ? ' application tracked' : ' applications tracked')
     : 'School, deadlines, and application stages';
   if (collegesChanged) $('college-list').replaceChildren(...(colleges.length ? colleges.map(collegeRecord) : [
+    ui.data.colleges.length ? empty('No matching applications','Try another stage or search term.') :
     empty('No applications tracked','Add a college to track its deadline, stage, and notes.')
   ]));
   renderApplicationClocks();
@@ -227,8 +273,9 @@ function renderLocalClock() {
   const now = new Date();
   const epochSecond = Math.floor(now.getTime() / 1000);
   if (epochSecond === lastClockSecond) return;
-  if (lastClockSecond > 0 && new Date(lastClockSecond*1000).getDate() !== now.getDate())
-    renderOverviewStats(ui.data.tasks.filter(task => !task.done));
+  if (lastClockSecond > 0 && new Date(lastClockSecond*1000).toDateString() !== now.toDateString()) {
+    renderRecords();
+  }
   lastClockSecond = epochSecond;
   const hours = now.getHours();
   const minutes = now.getMinutes();
@@ -350,6 +397,10 @@ function renderStudy(progress = ui.data.study) {
     [empty('No study time logged yet', 'Finish a focus session or log time you already studied.')]));
 }
 function setView(view) {
+  if (view === 'tasks' && ui.view !== view) {
+    ui.filter = 'daily';
+    $('task-search').value = '';
+  }
   ui.view = view;
   const focus = view === 'focus';
   $('board').classList.toggle('focus-view',focus);
@@ -463,6 +514,11 @@ function renderGmail() {
   $('gmail-status').textContent = gmail ? (gmail.connected ? 'Connected' : 'Ready to connect') : 'Gmail setup is unavailable';
   $('gmail-form').hidden = !gmail || gmail.connected;
   $('gmail-connected').hidden = !gmail?.connected;
+  for (const link of all('.mail-links a')) {
+    if (gmail?.connected) link.href = 'https://mail.google.com/mail/u/?authuser=' +
+      encodeURIComponent(gmail.email) + '#search/' + encodeURIComponent(link.dataset.query);
+    else link.removeAttribute('href');
+  }
 }
 function reportPresence(visible = document.visibilityState === 'visible') {
   if (!ui.data.token) return;
@@ -485,6 +541,10 @@ async function refresh() {
     }
     const tasksChanged = first || JSON.stringify(data.tasks) !== JSON.stringify(ui.data.tasks);
     const collegesChanged = first || JSON.stringify(data.colleges) !== JSON.stringify(ui.data.colleges);
+    if (!first && tasksChanged) {
+      const previouslyOpen = new Set(ui.data.tasks.filter(task => !task.done).map(task => task.id));
+      ui.newCompletions = new Set(data.tasks.filter(task => task.done && previouslyOpen.has(task.id)).map(task => task.id));
+    }
     const studyChanged = first || JSON.stringify([data.study,data.study_revision]) !==
       JSON.stringify([ui.data.study,ui.data.study_revision]);
     const reconnected = data.token !== ui.data.token;
@@ -525,7 +585,7 @@ async function perform(payload) {
       await removeRecord('task',result.remove_task);
     } else {
       if (result.view) setView(result.view);
-      flash(result.message);
+      if (payload.action !== 'task_toggle') flash(result.message);
     }
   }
   catch (error) { flash(error.message,true); }
@@ -677,12 +737,20 @@ function renderRain() {
       return item;
     }));
   }
-  for (const row of all('.rain-track')) {
+  const search = $('track-search').value.trim().toLowerCase();
+  let count = 0, seconds = 0;
+  document.querySelector('.rain-card').classList.toggle('playing',playing && !rain?.buffering);
+  for (const id of ['track-prev','track-next']) $(id).disabled = disabled || tracks.length < 2;
+  for (const [index,row] of all('.rain-track').entries()) {
+    const track = tracks[index];
+    row.parentElement.hidden = !(track.title+' '+track.kind).toLowerCase().includes(search);
+    if (!row.parentElement.hidden) { count++; seconds += track.duration || 0; }
     const current = row.dataset.track === rain?.selected;
     row.setAttribute('aria-current', String(current));
     row.firstElementChild.textContent = current && wantsPlayback ? 'Ⅱ' : '▶';
     row.disabled = disabled;
   }
+  setText($('library-size'),count ? count + (count === 1 ? ' track' : ' tracks') + ' · ' + rainTime(seconds) : search ? 'No matches' : 'Add audio or video to begin');
   $('rain-current').textContent = selected?.title || 'Local playlist';
   const status = ui.offline ? 'Jarvis disconnected' : !rain?.ready ? 'Loading playlist'
     : !selected ? 'No tracks in the local playlist'
@@ -770,6 +838,17 @@ all('[data-filter]').forEach((button) => button.onclick = () => {
   ui.filter = button.dataset.filter;
   renderRecords();
 });
+$('task-search').oninput = () => renderRecords(true,false);
+$('school-search').oninput = $('school-scope').onchange = () => renderRecords(false,true);
+$('track-search').oninput = renderRain;
+for (const [id,delta] of [['track-prev',-1],['track-next',1]]) {
+  $(id).onclick = () => {
+    const {tracks,selected} = ui.data.rain;
+    const index = tracks.findIndex(track => track.id === selected);
+    const next = tracks[(index + delta + tracks.length) % tracks.length];
+    if (next) rainAction('play',{track:next.id});
+  };
+}
 $('command-form').onsubmit = (event) => {
   event.preventDefault();
   const command = $('command-input').value.trim();
@@ -824,7 +903,7 @@ document.addEventListener('keydown',(event) => {
 });
 renderLocalClock();
 const initialView = window.location.hash.slice(1);
-setView(['gmail','rain','focus','meditate','prayer','solver'].includes(initialView) ? initialView : 'overview');
+setView(['gmail','rain','focus','meditate','prayer','solver','tasks','colleges'].includes(initialView) ? initialView : 'overview');
 bindSolver();
 bindStudyHistory();
 bindDailyRoutines();

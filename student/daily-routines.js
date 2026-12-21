@@ -84,11 +84,16 @@ function renderPrayerDay(prayer) {
   $('prayer-date').max = prayer.today;
   if (document.activeElement !== $('prayer-date')) $('prayer-date').value = routinesUi.day;
   $('prayer-next').disabled = routinesUi.day >= prayer.today;
+  const logged = day?.prayers.filter(item => item.status === 'prayed' || item.status === 'later').length;
+  setText($('prayer-total'),day ? logged + ' of ' + day.prayers.length + ' prayed · ' +
+    day.prayers.filter(item => item.due && (!item.status || item.status === 'unlogged')).length + ' awaiting a log' : '');
+  $('prayer-today').disabled = routinesUi.day === prayer.today;
   const key = JSON.stringify([day,prayer.zone]);
   if (key !== routinesUi.dayKey) {
     routinesUi.dayKey = key;
     const records = day?.prayers.map((item) => {
       const row = element('li','prayer-row');
+      row.classList.toggle('logged',item.status === 'prayed' || item.status === 'later');
       const timing = element('time','prayer-time',prayerTime(item.at,prayer.zone));
       const status = document.createElement('select');
       status.setAttribute('aria-label', item.name + ' status');
@@ -161,7 +166,20 @@ function renderRoutineClock() {
     const turn = Math.floor(Math.max(0,Date.now()/1000-active.started_at)/35);
     setText($('meditation-guidance'),meditationGuidance[turn % meditationGuidance.length]);
   }
-  if (data.prayer.enabled) renderPrayerAlert(data.prayer);
+  if (data.prayer.enabled) {
+    const remaining = Math.max(0,Math.ceil(data.prayer.next.at - Date.now()/1000));
+    setText($('prayer-countdown'),[Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60]
+      .map(n => String(n).padStart(2,'0')).join(':'));
+    renderPrayerAlert(data.prayer);
+  }
+  if (ui.view === 'meditate') previewMeditation();
+}
+
+function previewMeditation() {
+  const field = $('meditation-minutes');
+  const finish = new Date(Date.now() + field.valueAsNumber*60000);
+  setText($('meditation-finish'),field.validity.valid ? 'Finish at ' +
+    finish.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : 'Choose 1 to 120 minutes');
 }
 
 function updateRoutines() {
@@ -193,6 +211,10 @@ function updateRoutines() {
   setText($('meditation-days'),meditation.days);
   setText($('meditation-today'),meditation.streak.studied_today ? 'You meditated today.' : 'Finish a session to count today toward your streak.');
 
+  const last = meditation.last;
+  setText($('meditation-last'),last && last.status !== 'running' ?
+    'Last session · ' + new Date(last.started_at*1000).toLocaleDateString([], {month:'short',day:'numeric'})
+    + (last.status === 'completed' ? ' · ' + Math.round((last.ends_at-last.started_at)/60) + ' min' : ' · stopped early') : '');
   $('prayer-enabled').checked = prayer.enabled;
   $('prayer-content').hidden = !prayer.enabled;
   if (prayer.enabled) {
@@ -226,6 +248,7 @@ function updateRoutines() {
 function bindDailyRoutines() {
   const durations = all('[data-meditation-minutes]');
   function indicateDuration() {
+    previewMeditation();
     for (const button of durations) {
       button.setAttribute('aria-pressed',String(button.dataset.meditationMinutes === $('meditation-minutes').value));
     }
@@ -248,6 +271,7 @@ function bindDailyRoutines() {
   $('prayer-city').onchange = (event) => routineAction({action:'prayer_settings',enabled:true,
     city:event.target.value},'prayer-feedback');
   $('adhan-preview').onclick = () => routineAction({action:ui.data.routines.prayer.audio ? 'adhan_stop' : 'adhan_preview'},'prayer-feedback');
+  $('prayer-today').onclick = () => loadPrayerDay(ui.data.routines.prayer.today);
   $('prayer-date').onchange = (event) => loadPrayerDay(event.target.value);
   $('prayer-previous').onclick = () => loadPrayerDay(routineDateShift(routinesUi.day,-1));
   $('prayer-next').onclick = () => loadPrayerDay(routineDateShift(routinesUi.day,1));

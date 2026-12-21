@@ -96,11 +96,29 @@ function bindSolver() {
     if (!event.relatedTarget) drop.classList.remove('over');
   });
 
+  let currentStep = -1;
+  function showStep(index) {
+    const rows = [...$('solve-steps').children];
+    const single = index >= 0;
+    currentStep = index;
+    rows.forEach((row,i) => { row.hidden = single && i !== index; });
+    $('step-tools').hidden = rows.length <= 1;
+    $('step-mode').setAttribute('aria-pressed',String(single));
+    $('step-mode').textContent = single ? 'Show all steps' : 'One step at a time';
+    $('step-back').hidden = $('step-next').hidden = !single;
+    $('step-back').disabled = index <= 0;
+    $('step-next').disabled = index >= rows.length - 1;
+    $('solve-count').textContent = single ? 'Step ' + (index+1) + ' of ' + rows.length :
+      rows.length + (rows.length === 1 ? ' step' : ' steps');
+  }
+  $('step-mode').onclick = () => showStep(currentStep < 0 ? 0 : -1);
+  $('step-back').onclick = () => showStep(currentStep-1);
+  $('step-next').onclick = () => showStep(currentStep+1);
+
   function display(result) {
     clearWork();
     solution = result;
     $('solve-problem').textContent = result.problem;
-    $('solve-count').textContent = result.steps.length + (result.steps.length === 1 ? ' step' : ' steps');
     result.steps.forEach((step,i) => {
       const row = element('li');
       const detail = element('div');
@@ -112,6 +130,7 @@ function bindSolver() {
       row.append(element('span','solve-number',String(i+1)),detail,explain);
       $('solve-steps').append(row);
     });
+    showStep(-1);
   }
   function reveal(node) {
     if (!panel.hidden) node.scrollIntoView({block:'nearest'});

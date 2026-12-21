@@ -27,15 +27,19 @@ Overview shows your next deadline, a running focus timer, tasks due today, and h
 | --- | --- |
 | [![Listening indicator with expanding rings and a waveform](docs/screenshots/voice-listening.png)](docs/screenshots/voice-listening.png) | [![Fictional schools with stage counts and early round deadlines](docs/screenshots/applications.png)](docs/screenshots/applications.png) |
 
+Use **Applications** to search by school or program. Choose **Due within 30 days** to see upcoming deadlines for applications still in progress.
+
 The waveform indicates when Jarvis is listening for a command. It does not measure microphone volume. The overview respects the reduced motion setting on your device.
 
 ### Focus and tasks
+
+The **Daily list** shows open tasks and anything you completed today. Check a task to draw a line through its title and show when you finished it. Check it again to reopen it. At local midnight, completed items leave the daily list and Overview. You can still find them in **Completed** or **All**. Search by title or category within any view.
 
 Choose **Previous week** or select a date in the calendar. The graph and recent sessions show the same Monday–Sunday week. Select a bar to see the time logged that day. The daily average includes all seven days.
 
 | Focus timer and daily study hours | Task progress and due dates |
 | --- | --- |
-| [![Running focus countdown and sample weekly graph](docs/screenshots/focus-and-progress.png)](docs/screenshots/focus-and-progress.png) | [![Open tasks and the completion bar](docs/screenshots/tasks.png)](docs/screenshots/tasks.png) |
+| [![Running focus countdown and sample weekly graph](docs/screenshots/focus-and-progress.png)](docs/screenshots/focus-and-progress.png) | [![Daily list with animated checkmarks and completion times](docs/screenshots/tasks.png)](docs/screenshots/tasks.png) |
 
 ### Screen Tutor
 
@@ -53,7 +57,13 @@ Open **Solver**, paste a screenshot and choose **Solve step by step**. Click **E
 | --- | --- |
 | [![Sample equation in My Workspace with three steps and an Explain button for each](docs/screenshots/problem-solver.png)](docs/screenshots/problem-solver.png) | [![The student asks why the first step subtracts five](docs/screenshots/solver-follow-up.png)](docs/screenshots/solver-follow-up.png) |
 
-### Automatic playlist pausing
+Choose **One step at a time** to work through a solution with **Previous** and **Next step**. Choose **Show all steps** to see the whole solution again.
+
+![Second step of a sample algebra solution](docs/screenshots/solver-step.png)
+
+### Playlist
+
+Search your library by title or type. The duration total follows the filtered list. Previous and next track controls move through the full playlist.
 
 The same demo track pauses at 0:42 when a browser starts playing sound. Choose **Stay paused** to keep it quiet, or let playback resume automatically.
 
@@ -65,9 +75,17 @@ The same demo track pauses at 0:42 when a browser starts playing sound. Choose *
 | --- | --- |
 | ![Playlist after adding an audio file and a video, with the Add media button visible](docs/screenshots/add-media-playlist.png) | ![Workspace cards and controls over a playing background video](docs/screenshots/background-video.png) |
 
+### Gmail
+
+Use **Check unread emails** for a count. The three shortcuts open Gmail searches for unread inbox messages, college mail, or attachments from the last 30 days. Your browser may ask you to sign in.
+
+![Gmail shortcuts shown with a fictional account](docs/screenshots/gmail.png)
+
 ### Study calendar and routines
 
 ![Yearly study calendar with weekly sessions, streaks, and the reminder control](docs/screenshots/study-calendar-streaks.png)
+
+**Meditate** previews when a session would end and shows your most recent session. The optional **Prayer** section counts down to the next prayer. Browse the log by date and choose **Today** to return to the current day.
 
 | Meditation presets and streak | Distraction-free meditation timer |
 | --- | --- |
