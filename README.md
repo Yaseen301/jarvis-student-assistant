@@ -13,6 +13,14 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 
 Jarvis uses your microphone and can run commands on your PC. Review the [installer](Install.ps1) before running it. Gmail is optional.
 
+### Prefer one line?
+
+Open **Windows PowerShell** and paste this line for a fresh install. It downloads a pinned copy to `JarvisStudent` in your home folder and starts the same setup. Choose the ZIP above to install on a different drive.
+
+```powershell
+& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/333ab3ea72a27b5068ba9abfa348d9a736c97704.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
+```
+
 ## What you can do
 
 - **Get help with a problem.** Say “Hey Jarvis, solve this” to see and hear a worked example over your active window. Or paste a screenshot in **Solver** and ask follow-up questions.
