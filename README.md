@@ -19,7 +19,7 @@ No terminal required. Allow several GB of free space and an internet connection.
 Open **Windows PowerShell** and paste this line for a fresh install. It downloads a pinned copy to `JarvisStudent` in your home folder and starts the same setup. Choose the ZIP above to install on a different drive.
 
 ```powershell
-& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/333ab3ea72a27b5068ba9abfa348d9a736c97704.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
+& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.1.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
 ```
 
 ## What you can do
@@ -33,7 +33,7 @@ Open **Windows PowerShell** and paste this line for a fresh install. It download
 - **Track prayers if you choose.** Enable advance reminders, the adhan, and a private log for the five daily prayers.
 - **Track college applications.** Save each school’s portal, application stage, and early and regular rounds. Ask how many days, hours, and minutes are left or tell Jarvis to open the portal.
 - **Check Gmail.** Connect your own Google email account to check the unread count or open your inbox.
-- **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can resume Spotify, play local rain audio or a background video, and clear other windows and browser tabs for focus.
+- **Work hands-free.** Open My Workspace fullscreen, return from the floating icon, ask about the active window, open and close apps, or combine commands. Jarvis can [play songs and artists on Spotify](#spotify-by-voice), play local rain audio or a background video, and clear other windows and browser tabs for focus.
 
 ## Screenshots
 
@@ -203,6 +203,28 @@ Say **“Hey Jarvis”** before a command. Once Jarvis asks a follow-up, say the
 | “Clear distractions” | Closes other windows and browser tabs and brings My Workspace forward. Save your open work before using this command. |
 
 For college voice commands, save the school’s full name, or include a short name in parentheses, such as **Example University (EU)**. Add early and regular rounds with their deadlines and time zone under **Applications**.
+
+### Spotify by voice
+
+Install the [Spotify desktop app](https://www.spotify.com/download/windows/), sign in and set its display language to English. Jarvis uses the app's search and playback controls. Spotify receives the search terms. You don't need a Spotify developer key or the optional AI model.
+
+| Say | What happens |
+| --- | --- |
+| "Hey Jarvis, play One Dance by Drake." | Looks for the title and artist together. |
+| "Hey Jarvis, open Spotify and play Blinding Lights." | Opens Spotify and looks up the song by title. |
+| "Hey Jarvis, play something for Drake." | Picks a song by Drake. You can also say "play something by Drake." |
+| "Hey Jarvis, I'm in the mood for Billie Eilish." | Searches for Billie Eilish and plays a matching song. |
+| "Hey Jarvis, open my workspace and play One Dance by Drake." | Opens the dashboard and starts the music. |
+
+**If Jarvis mishears a name**, it checks Spotify's suggested artist and looks for a playable song or single. If it can't match the wording, it can play the first eligible result. For example, Spotify may correct "Billy Ayles" to Billie Eilish. Results vary. Jarvis skips full albums and playlists and waits for new results when you switch searches.
+
+If Jarvis asks **"Which song or artist?"**, answer directly with the title and artist or say **"Cancel"**. No second wake phrase is needed. If playback fails, check that you can play the track in Spotify and that the app is in English.
+
+### More ways to ask
+
+Try **"Hey Jarvis, give me twenty minutes of deep work."** Jarvis suggests a 20-minute focus timer and waits for your confirmation.
+
+With the optional local AI model, try **"Bring up my study dashboard"** or **"Put revise chemistry on my to-do list"** after the wake phrase. Jarvis can suggest a supported action for unfamiliar wording. Say **"Yes"** to accept, **"No"** to decline, or repeat the request differently. Direct commands still work without the model.
 
 ## Using the two tutors
 

@@ -29,6 +29,8 @@ from focus_cleanup import cleanup_request, run_cleanup
 from gmail_connection import CHECK_GMAIL, GmailConnection
 from notebook import Notebook
 from rain_player import RainPlayer, rain_request, video_request
+from flexible_voice import interpret
+from spotify_search import music_query, search_play
 from spotify_playback import open_and_resume, spotify_request
 from study_answers import MODEL, capture_window, question_mode, stream_answer
 from screen_tutor import DISMISS
@@ -97,6 +99,8 @@ def start_apps():
 
 def quick_action(text, directory=WORKSPACE):
     command = normalized(text)
+    if query := music_query(text):
+        return search_play(*query) or "I couldn't match that on Spotify. Try the title and artist."
     if spotify_request(text):
         logger.info("Spotify playback voice command recognized.")
         return open_and_resume(start_apps())
@@ -116,7 +120,7 @@ def is_chain_command(text):
         workspace_request(text) or portal_request(text) or college_deadline_request(text)
         or command in STUDY_PROGRESS_COMMANDS
         or command in MEDITATION_STOP or command in ADHAN_STOP or MEDITATION_START.fullmatch(command)
-        or cleanup_request(text) or rain_request(text) or video_request(text) or spotify_request(text)
+        or cleanup_request(text) or rain_request(text) or video_request(text) or spotify_request(text) or music_query(text)
         or task_request(text) is not None or task_maintenance(text) is not None
         or TASK_COMPLETE_REQUEST.fullmatch(text.strip(" .!?"))
         or focus_start_request(text) or FOCUS_STOP.fullmatch(command)
@@ -152,7 +156,9 @@ def split_voice_commands(text):
         left = text[start:match.start()].strip(" ,;")
         end = joins[index + 1].start() if index + 1 < len(joins) else len(text)
         right = text[match.end():end].strip(" ,;")
-        if spotify_request(text[start:end].strip(" ,;")):
+        if (spotify_request(text[start:end].strip(" ,;"))
+                or (music_query(text[start:end].strip(" ,;")) and not music_query(left)
+                    and re.match(r"^(?:play|put on|start playing)\b",right,re.I))):
             continue
         if not is_chain_command(left) or not is_chain_command(right):
             continue
@@ -305,7 +311,7 @@ class HandsFree:
                 "solve this, help me with part of my screen, "
                 "start meditation for five minutes, stop meditation, stop the adhan, "
                 "clear distractions, open my workspace and, start a timer, check my Gmail, log study time, "
-                "Spotify, open Spotify and play a song, resume Spotify, "
+                "Spotify, play something by, open Spotify and play, resume Spotify, "
                 "play rain sounds, pause rain sounds, play background video, stop background video, "
                 "open ChatGPT, open Instagram, "
                 "college application deadline, open the college portal, "
@@ -602,7 +608,7 @@ class HandsFree:
         heard = pending.result()
         text = inline_command(heard)
         if not text and (question_mode(heard) == "tutor" or DISMISS.fullmatch(normalized(heard))
-                         or task_request(heard) is not None or rain_request(heard) or video_request(heard) or spotify_request(heard)
+                         or task_request(heard) is not None or rain_request(heard) or video_request(heard) or spotify_request(heard) or music_query(heard)
                          or MEDITATION_START.fullmatch(normalized(heard)) or normalized(heard) in MEDITATION_STOP | ADHAN_STOP):
             text = heard
         if not text:
@@ -626,7 +632,33 @@ class HandsFree:
                 continue
             self.execute_voice_command(command, allow_confirmation=allow_confirmation)
 
+    def play_music(self, query):
+        result = search_play(*query)
+        if result:
+            self.speak(result)
+            return
+        reply = self.followup_reply("I couldn't match that on Spotify. Which song or artist?",
+                                    status="waiting for music", wait=9, silence_blocks=9)
+        if not reply or normalized(reply) in CANCEL_WORDS | {"no", "stop", "never mind"}:
+            return
+        retry = music_query(reply) or music_query("play " + reply)
+        if retry and not retry[0] and query[0] and re.match(r"^(by|from) ",reply,re.I):
+            retry = (query[0], retry[1])
+        self.speak((search_play(*retry) if retry else None) or "I couldn't find a match. Check Spotify.")
+
     def clarify_command(self, text):
+        suggestion = interpret(text)
+        if suggestion and normalized(suggestion) != normalized(text):
+            reply = self.followup_reply(f"Did you want me to {suggestion}?",
+                                        status="confirming request", wait=8, dictating=False)
+            if not reply:
+                return
+            answer = normalized(reply)
+            if answer in COMMAND_CONFIRMATIONS:
+                self.execute_voice_command(suggestion, allow_confirmation=False)
+            elif answer not in CANCEL_WORDS | {"no", "no thanks", "no thank you"}:
+                self.run_voice_commands(reply, allow_confirmation=False)
+            return
         heard = text[:240].rstrip(" .!?")
         reply = self.followup_reply(
             f"Did you say {heard}? Say yes to continue, or repeat your command.",
@@ -648,6 +680,10 @@ class HandsFree:
     def execute_voice_command(self, text, *, allow_confirmation=True):
         self.status("working")
         try:
+            query = music_query(text)
+            if query and not (rain_request(text) or video_request(text)):
+                self.play_music(query)
+                return
             focus = focus_start_request(text)
             if focus and not focus["duration"]:
                 self.speak(self.collect_focus_duration())
@@ -667,7 +703,7 @@ class HandsFree:
             result = self.direct_action(text)
             if result is None:
                 mode = question_mode(text)
-                if mode:
+                if mode and not re.match(r"^(?:do you mind|is it possible|how about playing)\b",text,re.I):
                     self.answer_study_question(text, mode)
                     return
                 if allow_confirmation:

@@ -8,7 +8,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 
 [assembly: AssemblyTitle("Jarvis Student Assistant Setup")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 sealed class Setup : Form {
     readonly TextBox nickname = new TextBox();
