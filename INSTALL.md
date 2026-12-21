@@ -2,7 +2,23 @@
 
 You need a Windows 10 or 11 PC with a 64-bit Intel or AMD processor, a microphone, speakers or headphones, an internet connection and several GB of free space. This version does not run on macOS, Linux or phones.
 
-**Choose one way to start.** Both open the same setup. Only install software from a repository you trust. Jarvis can listen for your wake phrase, open and close apps, and run commands on your PC.
+## Recommended · Windows installer
+
+1. **[Download JarvisSetup.exe](https://github.com/Yaseen301/jarvis-student-assistant/releases/latest/download/JarvisSetup.exe)**. Open your Downloads folder and double-click it. No terminal or ZIP extraction is needed.
+2. Enter a first name or nickname (up to 12 characters). To install on D, click **Change** and select the D drive. Jarvis creates a **JarvisApp** folder there. Otherwise it uses your Windows home folder. Separately installed tools use their own default locations.
+3. Leave **AI study answers** checked for the full experience or turn it off for a smaller download. **Start Jarvis when I sign in** is optional.
+4. Quit any other copy of Jarvis. Click **Install & start**. Setup uses Windows Package Manager to install missing tools and downloads packages and voice models. Review any Windows prompts and leave setup open.
+5. Click **Open My Workspace** or say **“Hey Jarvis, open my workspace.”** Next time, use the shortcuts on your desktop.
+
+![Windows installer with a sample nickname](docs/screenshots/setup.png)
+
+Jarvis listens for your wake phrase and can run desktop commands. The installer is unsigned. If Windows warns about the publisher, check the source and [release details](https://github.com/Yaseen301/jarvis-student-assistant/releases/latest) before deciding whether to proceed. On managed devices, ask your administrator.
+
+If setup stops, check the connection and disk space, then click **Retry installation** with the same location. For missing tools see the troubleshooting table below. Keep **setup.log** private. To change drives, select a different parent folder before installing.
+
+## Alternative ways to install
+
+Use one of the two options below only if you prefer the original text-based setup. Skip to [Try it](#try-it) if you already ran the installer.
 
 ## Option 1 · No typing
 

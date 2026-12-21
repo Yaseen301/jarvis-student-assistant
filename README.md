@@ -4,14 +4,15 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 
 ## Install on Windows
 
-**[Download the ZIP](https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/heads/main.zip)** · **[Beginner's guide and troubleshooting](INSTALL.md)**
+**[Download JarvisSetup.exe for Windows](https://github.com/Yaseen301/jarvis-student-assistant/releases/latest/download/JarvisSetup.exe)** · [Beginner's guide and troubleshooting](INSTALL.md) · [Releases and checksums](https://github.com/Yaseen301/jarvis-student-assistant/releases)
 
-1. On a Windows 10 or 11 x64 PC, right-click the downloaded ZIP and choose **Extract All**. Keep the extracted folder.
-2. Open the folder inside it and double-click **Install.cmd**. Setup offers to install missing tools and downloads the models.
-3. Enter your nickname, choose whether to include AI answers and automatic startup, then type **Y** to install. Wait for **Ready**.
-4. Say **“Hey Jarvis, open my workspace.”** Next time, use the **Jarvis Workspace** desktop shortcut.
+1. Double-click **JarvisSetup.exe** on Windows 10 or 11 (Intel or AMD x64).
+2. Enter your nickname and click **Install & start**. Leave the window open while Jarvis downloads its tools and models. Approve any expected Windows installation prompts.
+3. Say **“Hey Jarvis, open my workspace”** or click **Open My Workspace**.
 
-Jarvis uses your microphone and can run commands on your PC. Review the [installer](Install.ps1) before running it. Gmail is optional.
+No terminal required. Allow several GB of free space and an internet connection. The installer is unsigned, so Windows may show an unknown publisher warning. Jarvis uses your microphone and can run desktop commands. Gmail is optional.
+
+[Installer source](installer/Setup.cs) · [Download the ZIP instead](https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/heads/main.zip)
 
 ### Prefer one line?
 
