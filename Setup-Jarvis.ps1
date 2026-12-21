@@ -34,8 +34,10 @@ if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
     & $PythonExe @pythonArgs -m venv $venv
     if ($LASTEXITCODE) { throw 'Could not create the Python environment.' }
 }
+Write-Host "Preparing study and audio packages..."
 & $python -m pip install --disable-pip-version-check -r (Join-Path $PSScriptRoot 'requirements.txt')
 if ($LASTEXITCODE) { throw 'Could not install Python dependencies.' }
+Write-Host "Preparing voice models..."
 & $python (Join-Path $PSScriptRoot 'scripts\fetch_models.py')
 if ($LASTEXITCODE) { throw 'Could not prepare the voice models.' }
 
@@ -68,6 +70,7 @@ if (-not $SkipStudyModel) {
             }
         }
         if (-not $ready) { throw 'Ollama did not start in time.' }
+        Write-Host "Downloading the AI study model..."
         & $ollama pull 'qwen3.5:2b'
         if ($LASTEXITCODE) { throw 'Could not download the study model.' }
     } finally {
