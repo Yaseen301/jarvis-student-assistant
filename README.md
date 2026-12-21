@@ -17,6 +17,22 @@ Jarvis is a voice-first Windows study assistant built on OpenJarvis. Use **My Wo
 
 ## Screenshots
 
+### Floating Jarvis
+
+Minimize or close My Workspace to see the floating **J**. Hover for your next task, click to type a command, or drag the icon to move it. Press **Enter** to run a command and **Esc** to close the panel.
+
+| Hover for a quick preview | Click to start a timer |
+| --- | --- |
+| ![Free mode showing three sample tasks and a shortcut to My Workspace](docs/screenshots/float-hover.png) | ![A 25-minute focus command in the floating input](docs/screenshots/float-command.png) |
+
+Right-click the icon or choose **•••** to open settings. **Island** docks at the top center. **Free** restores your last position. Dragging Island also returns it to Free mode. The focus countdown stays visible beside the icon.
+
+| Island and settings | Command examples |
+| --- | --- |
+| ![Island with a live timer and controls for task previews, motion, sound and the microphone](docs/screenshots/float-island.png) | ![Choose a sample command to edit before running it](docs/screenshots/float-examples.png) |
+
+Turn off **Task preview** to keep task titles out of the hover card. **Sound cues** plays a tone when a typed command returns. The microphone switch uses the same pause control as the tray menu. If you hide the icon, use **Show floating panel** in the Jarvis tray menu to restore it.
+
 ### My Workspace
 
 Overview shows your next deadline, a running focus timer, tasks due today, and how many college applications are at each stage. The **Journal** shortcut lets you pick up an unfinished draft without showing its contents.
