@@ -45,7 +45,7 @@ function New-JarvisShortcut([string]$Name, [string]$Script) {
     $link.Save()
 }
 
-if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'X64' -or ![Environment]::Is64BitProcess) {
     throw 'Use 64-bit Windows on an Intel or AMD PC.'
 }
 Write-Host 'Jarvis Student Assistant | Windows setup' -ForegroundColor Cyan
