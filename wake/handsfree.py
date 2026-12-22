@@ -40,6 +40,7 @@ from student_plan import (
     TASK_COMPLETE_REQUEST, StudentPlan, URL, college_deadline_request, focus_minutes, focus_start_request, portal_request,
     serve, task_creation_title, task_maintenance, task_request, task_title, workspace_request,
 )
+import updates
 import windows_actions
 from workspace_window import open_workspace
 
@@ -889,6 +890,8 @@ def main():
                 pystray.MenuItem(lambda _item: "Resume listening" if app.paused.is_set()
                                  else "Pause listening", app.toggle_pause),
                 pystray.MenuItem("Stop adhan", lambda *_: app.routines.adhan.stop()),
+                pystray.MenuItem("Check for updates", lambda *_: threading.Thread(
+                    target=updates.check, args=(app,), daemon=True).start()),
                 pystray.MenuItem("Quit Hey Jarvis", app.quit),
             ),
         )
@@ -897,6 +900,7 @@ def main():
         logger.info("My Workspace ready at %s", URL)
         worker = threading.Thread(target=app.listen, daemon=True)
         worker.start()
+        threading.Thread(target=updates.schedule, args=(app,), daemon=True).start()
         threading.Thread(target=app.focus_alarm.run, args=(app.stop,),
                          name="jarvis-focus-alarm", daemon=True).start()
         threading.Thread(target=app.prepare, name="jarvis-model-preparation", daemon=True).start()

@@ -22,6 +22,7 @@ try {
     finally { $stream.Dispose(); $g.Dispose(); $font.Dispose(); $image.Dispose() }
     & $compiler "/win32icon:$icon" /nologo /target:winexe /platform:x64 /optimize+ /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$zip,app.zip" "/out:$exe" installer\Setup.cs
     if ($LASTEXITCODE) { throw 'Setup compilation failed.' }
+    Copy-Item -LiteralPath $zip -Destination (Join-Path $out 'JarvisUpdate.zip') -Force
     Get-FileHash -Algorithm SHA256 $exe
 } finally {
     Pop-Location

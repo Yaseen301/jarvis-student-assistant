@@ -16,12 +16,16 @@ No terminal required. Allow several GB of free space and an internet connection.
 
 **Do I need Ollama or Claude Code?** Claude Code is never required. Leave **Include AI study answers** checked and setup installs Ollama if needed and downloads the local Qwen model (`qwen3.5:2b`) for study answers, tutoring and flexible requests. Uncheck it for a smaller install. Wake words, tasks, timers and Spotify controls work without Ollama.
 
+### Update Jarvis
+
+From version 1.3 onward, right-click **Jarvis** by the Windows clock, choose **Check for updates** and approve the restart. Save open work first. Older versions need the [latest installer](https://github.com/Yaseen301/jarvis-student-assistant/releases/latest/download/JarvisSetup.exe) once. [How updates work](INSTALL.md#updates)
+
 ### Prefer one line?
 
 Open **Windows PowerShell** and paste this line for a fresh install. It downloads a pinned copy to `JarvisStudent` in your home folder and starts the same setup. Choose the ZIP above to install on a different drive.
 
 ```powershell
-& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.2.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
+& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.3.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
 ```
 
 ## What you can do

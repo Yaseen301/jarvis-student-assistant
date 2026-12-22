@@ -34,7 +34,7 @@ Use one of the two options below only if you prefer the original text-based setu
 Open **Start**, type **Windows PowerShell** and open it normally. Copy the entire line below, paste it and press **Enter**. It downloads a specific version into a new folder called `JarvisStudent` in your Windows home folder and opens the installer. To use another drive, choose Option 1.
 
 ```powershell
-& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.2.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
+& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.3.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
 ```
 
 ## Answer the setup questions
@@ -59,6 +59,12 @@ Windows Package Manager checks for missing tools. You may see prompts for Git, P
 ![Sample floating task list](docs/screenshots/task-panel.png)
 
 Gmail and prayer reminders are optional. Leave them off if you do not need them. No email password is required to install Jarvis.
+
+## Updates
+
+Starting with 1.3, open **^** by the Windows clock, right-click **Jarvis**, then select **Check for updates**. Save any edits and choose **Yes** when ready. Jarvis verifies the GitHub release download, replaces app files and restarts. Refresh an open workspace once afterward. If a release requires new dependencies, use the installer in your existing folder.
+
+Jarvis checks GitHub for a stable release about once per day while running. It sends a version check, with no workspace records. Installation requires your approval. To disable automatic checks, create an empty file named `disable-update-checks` in `.runtime`. Manual checks remain available. Backups of replaced app files are kept in `.runtime/updates`. Keep separate backups of personal records.
 
 ## Updating from an earlier Windows installer
 
