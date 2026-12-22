@@ -30,6 +30,7 @@ from gmail_connection import CHECK_GMAIL, GmailConnection
 from notebook import Notebook
 from rain_player import RainPlayer, rain_request, video_request
 from flexible_voice import interpret
+from spotify_controls import control as spotify_control, control_request
 from spotify_search import music_query, search_play
 from spotify_playback import open_and_resume, spotify_request
 from study_answers import MODEL, capture_window, question_mode, stream_answer
@@ -55,7 +56,7 @@ CHAIN_JOIN = re.compile(
     r"(?=(?:(?:please|can you|could you|would you)[, ]+)*(?:"
     r"(?:open|launch|go|start|begin|set|stop|end|cancel|clear|close|quit|exit|shut|"
     r"add|create|make|edit|rename|remove|delete|complete|mark|track|log|record|meditate|"
-    r"check|read|show|play|pause|resume|put|turn|take|write|what|when|how|why|tell|deadline|explain|solve|calculate)\b|(?:open|launch|show)(?-i:[A-Z])))",
+    r"check|read|show|play|pause|resume|skip|next|previous|back|louder|quieter|softer|mute|unmute|lower|raise|increase|decrease|volume|put|turn|take|write|what|when|how|why|tell|deadline|explain|solve|calculate)\b|(?:open|launch|show)(?-i:[A-Z])))",
     re.I,
 )
 QUOTED_TEXT = re.compile(r'"[^"]*"|“[^”]*”|(?<!\w)\'[^\']*\'(?!\w)')
@@ -99,6 +100,8 @@ def start_apps():
 
 def quick_action(text, directory=WORKSPACE):
     command = normalized(text)
+    if request := control_request(text):
+        return spotify_control(request, start_apps)
     if query := music_query(text):
         return search_play(*query) or "I couldn't match that on Spotify. Try the title and artist."
     if spotify_request(text):
@@ -120,7 +123,7 @@ def is_chain_command(text):
         workspace_request(text) or portal_request(text) or college_deadline_request(text)
         or command in STUDY_PROGRESS_COMMANDS
         or command in MEDITATION_STOP or command in ADHAN_STOP or MEDITATION_START.fullmatch(command)
-        or cleanup_request(text) or rain_request(text) or video_request(text) or spotify_request(text) or music_query(text)
+        or cleanup_request(text) or rain_request(text) or video_request(text) or spotify_request(text) or music_query(text) or control_request(text)
         or task_request(text) is not None or task_maintenance(text) is not None
         or TASK_COMPLETE_REQUEST.fullmatch(text.strip(" .!?"))
         or focus_start_request(text) or FOCUS_STOP.fullmatch(command)
@@ -311,7 +314,7 @@ class HandsFree:
                 "solve this, help me with part of my screen, "
                 "start meditation for five minutes, stop meditation, stop the adhan, "
                 "clear distractions, open my workspace and, start a timer, check my Gmail, log study time, "
-                "Spotify, play something by, open Spotify and play, resume Spotify, "
+                "Spotify, play something by, open Spotify and play, pause, resume, skip, next, back, previous, mute, unmute, louder, quieter, volume up, volume down, "
                 "play rain sounds, pause rain sounds, play background video, stop background video, "
                 "open ChatGPT, open Instagram, "
                 "college application deadline, open the college portal, "
@@ -608,7 +611,7 @@ class HandsFree:
         heard = pending.result()
         text = inline_command(heard)
         if not text and (question_mode(heard) == "tutor" or DISMISS.fullmatch(normalized(heard))
-                         or task_request(heard) is not None or rain_request(heard) or video_request(heard) or spotify_request(heard) or music_query(heard)
+                         or task_request(heard) is not None or rain_request(heard) or video_request(heard) or spotify_request(heard) or music_query(heard) or control_request(heard)
                          or MEDITATION_START.fullmatch(normalized(heard)) or normalized(heard) in MEDITATION_STOP | ADHAN_STOP):
             text = heard
         if not text:
@@ -680,6 +683,9 @@ class HandsFree:
     def execute_voice_command(self, text, *, allow_confirmation=True):
         self.status("working")
         try:
+            if request := control_request(text):
+                self.speak(spotify_control(request, start_apps))
+                return
             query = music_query(text)
             if query and not (rain_request(text) or video_request(text)):
                 self.play_music(query)

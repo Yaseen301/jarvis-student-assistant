@@ -2,6 +2,8 @@
 
 You need a Windows 10 or 11 PC with a 64-bit Intel or AMD processor, a microphone, speakers or headphones, an internet connection and several GB of free space. This version does not run on macOS, Linux or phones.
 
+**Do I need Ollama or Claude Code?** Claude Code is never required. Leave **Include AI study answers** checked and setup installs Ollama if needed and downloads the local Qwen model (`qwen3.5:2b`) for study answers, tutoring and flexible requests. Uncheck it for a smaller install. Wake words, tasks, timers and Spotify controls work without Ollama.
+
 ## Recommended · Windows installer
 
 1. **[Download JarvisSetup.exe](https://github.com/Yaseen301/jarvis-student-assistant/releases/latest/download/JarvisSetup.exe)**. Open your Downloads folder and double-click it. No terminal or ZIP extraction is needed.
@@ -32,7 +34,7 @@ Use one of the two options below only if you prefer the original text-based setu
 Open **Start**, type **Windows PowerShell** and open it normally. Copy the entire line below, paste it and press **Enter**. It downloads a specific version into a new folder called `JarvisStudent` in your Windows home folder and opens the installer. To use another drive, choose Option 1.
 
 ```powershell
-& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.1.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
+& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.2.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
 ```
 
 ## Answer the setup questions
@@ -58,7 +60,7 @@ Windows Package Manager checks for missing tools. You may see prompts for Git, P
 
 Gmail and prayer reminders are optional. Leave them off if you do not need them. No email password is required to install Jarvis.
 
-## Updating from the 1.0 Windows installer
+## Updating from an earlier Windows installer
 
 Quit Jarvis from the system tray and back up the existing `.runtime` folder. Run the latest **JarvisSetup.exe**, enter your nickname and choose the same options as before. Check that the displayed destination is your existing **JarvisApp** folder. If you used **Change** before, select its parent folder. Setup replaces app files and keeps local records in `.runtime`. ZIP installations use a different folder layout.
 

@@ -14,12 +14,14 @@ No terminal required. Allow several GB of free space and an internet connection.
 
 [Installer source](installer/Setup.cs) · [Download the ZIP instead](https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/heads/main.zip)
 
+**Do I need Ollama or Claude Code?** Claude Code is never required. Leave **Include AI study answers** checked and setup installs Ollama if needed and downloads the local Qwen model (`qwen3.5:2b`) for study answers, tutoring and flexible requests. Uncheck it for a smaller install. Wake words, tasks, timers and Spotify controls work without Ollama.
+
 ### Prefer one line?
 
 Open **Windows PowerShell** and paste this line for a fresh install. It downloads a pinned copy to `JarvisStudent` in your home folder and starts the same setup. Choose the ZIP above to install on a different drive.
 
 ```powershell
-& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.1.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
+& { $d=(New-Item -ItemType Directory "$HOME\JarvisStudent" -ErrorAction Stop).FullName; curl.exe -fL https://github.com/Yaseen301/jarvis-student-assistant/archive/refs/tags/v1.2.0.zip -o "$d\setup.zip"; if (!$LASTEXITCODE) { tar.exe -xf "$d\setup.zip" -C $d --strip-components 1; if (!$LASTEXITCODE) { & "$d\Install.cmd" } } }
 ```
 
 ## What you can do
@@ -219,6 +221,21 @@ Install the [Spotify desktop app](https://www.spotify.com/download/windows/), si
 **If Jarvis mishears a name**, it checks Spotify's suggested artist and looks for a playable song or single. If it can't match the wording, it can play the first eligible result. For example, Spotify may correct "Billy Ayles" to Billie Eilish. Results vary. Jarvis skips full albums and playlists and waits for new results when you switch searches.
 
 If Jarvis asks **"Which song or artist?"**, answer directly with the title and artist or say **"Cancel"**. No second wake phrase is needed. If playback fails, check that you can play the track in Spotify and that the app is in English.
+
+### Spotify shortcuts
+
+Say **Hey Jarvis** followed by one or two words. For example, **Hey Jarvis, quieter** lowers Spotify by 10 percentage points.
+
+| Say | What happens |
+| --- | --- |
+| **Pause** / **Play** | Pause or resume. **Resume** also works. |
+| **Skip** / **Back** | Go to the next or previous song. **Next** and **Previous** also work. |
+| **Louder** / **Quieter** | Raise or lower Spotify by 10 percentage points. |
+| **Volume 40** | Set Spotify to 40%. Use any number from 0 to 100. |
+| **Mute** / **Unmute** | Silence Spotify or restore its sound. |
+| **Volume** | Hear the current Spotify volume. |
+
+Jarvis adjusts Spotify in the Windows volume mixer. Other apps keep their own volume. If Windows can't find a Spotify audio session, start a song first. You can combine shortcuts, too. Try **Hey Jarvis, skip and quieter**.
 
 ### More ways to ask
 
